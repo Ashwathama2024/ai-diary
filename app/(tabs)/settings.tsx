@@ -5,21 +5,21 @@ import { useColors } from "@/hooks/use-colors";
 import { useState } from "react";
 
 const ACCENT_COLORS = [
-  { name: 'Ocean', value: '#0a7ea4' },
-  { name: 'Purple', value: '#8B5CF6' },
-  { name: 'Green', value: '#10B981' },
-  { name: 'Orange', value: '#F97316' },
-  { name: 'Pink', value: '#EC4899' },
-  { name: 'Red', value: '#EF4444' },
-  { name: 'Gold', value: '#F59E0B' },
-  { name: 'Teal', value: '#06B6D4' },
+  { name: 'Violet',  value: '#7C3AED' },  // default AI diary
+  { name: 'Pink',    value: '#DB2777' },
+  { name: 'Sky',     value: '#0284C7' },
+  { name: 'Emerald', value: '#059669' },
+  { name: 'Orange',  value: '#EA580C' },
+  { name: 'Gold',    value: '#D97706' },
+  { name: 'Rose',    value: '#E11D48' },
+  { name: 'Cyan',    value: '#0891B2' },
 ];
 
 export default function SettingsScreen() {
   const { settings, updateSettings } = useAppContext();
   const colors = useColors();
 
-  const accent = settings.accentColor || '#0a7ea4';
+  const accent = settings.accentColor || '#7C3AED';
   const fontSize = settings.defaultFontSize;
   const fontFamily = settings.defaultFontFamily;
   const [apiKeyInput, setApiKeyInput] = useState(settings.openaiApiKey || '');

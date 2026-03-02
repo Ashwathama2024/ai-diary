@@ -6,20 +6,20 @@ import { useColors } from "@/hooks/use-colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const CATEGORY_COLORS: Record<string, string> = {
-  work: '#3B82F6',
-  personal: '#EC4899',
-  ideas: '#F59E0B',
-  health: '#10B981',
-  finance: '#8B5CF6',
-  learning: '#F97316',
-  creative: '#06B6D4',
-  archive: '#6B7280',
+  work:     '#2563EB',
+  personal: '#DB2777',
+  ideas:    '#D97706',
+  health:   '#059669',
+  finance:  '#7C3AED',
+  learning: '#EA580C',
+  creative: '#0891B2',
+  archive:  '#6B7280',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  high: '#EF4444',
-  medium: '#F59E0B',
-  low: '#10B981',
+  high:   '#DC2626',
+  medium: '#D97706',
+  low:    '#059669',
 };
 
 export default function HomeScreen() {
@@ -27,7 +27,7 @@ export default function HomeScreen() {
   const { notes, tasks, settings, isLoading } = useAppContext();
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const accent = settings.accentColor || colors.primary;
+  const accent = settings.accentColor || '#7C3AED';
 
   if (isLoading) {
     return (
@@ -65,6 +65,9 @@ export default function HomeScreen() {
 
           {/* Greeting */}
           <View className="pt-2">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <Text style={{ fontSize: 22, fontWeight: '800', color: accent }}>✦ AI Diary</Text>
+            </View>
             <Text className="text-2xl font-bold text-foreground">{getGreeting()} 👋</Text>
             <Text className="text-sm text-muted mt-1">Here's what's going on today</Text>
           </View>

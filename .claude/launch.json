@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Backend API Server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev:server"],
+      "port": 3000
+    },
+    {
+      "name": "Expo Metro Bundler",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev:metro"],
+      "port": 8081
+    },
+    {
+      "name": "Full Dev (API + Metro)",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev"],
+      "port": 8081
+    }
+  ]
+}

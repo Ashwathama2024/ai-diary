@@ -1,23 +1,37 @@
 /** @type {const} */
 const themeColors = {
-  primary: { light: '#0a7ea4', dark: '#0a7ea4' },
-  background: { light: '#ffffff', dark: '#151718' },
-  surface: { light: '#f5f5f5', dark: '#1e2022' },
-  foreground: { light: '#11181C', dark: '#ECEDEE' },
-  muted: { light: '#687076', dark: '#9BA1A6' },
-  border: { light: '#E5E7EB', dark: '#334155' },
-  success: { light: '#22C55E', dark: '#4ADE80' },
-  warning: { light: '#F59E0B', dark: '#FBBF24' },
-  error: { light: '#EF4444', dark: '#F87171' },
-  // Category colors for notes and tasks
-  categoryWork: { light: '#3B82F6', dark: '#60A5FA' },
-  categoryPersonal: { light: '#EC4899', dark: '#F472B6' },
-  categoryIdeas: { light: '#F59E0B', dark: '#FBBF24' },
-  categoryHealth: { light: '#10B981', dark: '#34D399' },
-  categoryFinance: { light: '#8B5CF6', dark: '#A78BFA' },
-  categoryLearning: { light: '#F97316', dark: '#FB923C' },
-  categoryCreative: { light: '#06B6D4', dark: '#22D3EE' },
-  categoryArchive: { light: '#6B7280', dark: '#9CA3AF' },
+  // 💜 Warm violet as primary — AI diary feel
+  primary: { light: '#7C3AED', dark: '#A78BFA' },
+
+  // 🌸 Light mode: warm cream white; Dark mode: deep cozy navy
+  background: { light: '#FDFBFF', dark: '#12101A' },
+
+  // Surface slightly tinted lavender in light, dark slate in dark
+  surface: { light: '#F3EEFF', dark: '#1E1A2E' },
+
+  // Rich readable text
+  foreground: { light: '#1A1035', dark: '#EDE9FF' },
+
+  // Soft muted purple-gray
+  muted: { light: '#7B6FA0', dark: '#9D93C4' },
+
+  // Soft lavender borders
+  border: { light: '#E4DAFF', dark: '#2E2848' },
+
+  // Status colors — vivid and clear
+  success: { light: '#059669', dark: '#34D399' },
+  warning: { light: '#D97706', dark: '#FBBF24' },
+  error:   { light: '#DC2626', dark: '#F87171' },
+
+  // 🎨 Category colors — vibrant, high-contrast, joyful
+  categoryWork:     { light: '#2563EB', dark: '#60A5FA' },  // Blue
+  categoryPersonal: { light: '#DB2777', dark: '#F472B6' },  // Pink
+  categoryIdeas:    { light: '#D97706', dark: '#FBBF24' },  // Amber
+  categoryHealth:   { light: '#059669', dark: '#34D399' },  // Emerald
+  categoryFinance:  { light: '#7C3AED', dark: '#A78BFA' },  // Violet
+  categoryLearning: { light: '#EA580C', dark: '#FB923C' },  // Orange
+  categoryCreative: { light: '#0891B2', dark: '#22D3EE' },  // Cyan
+  categoryArchive:  { light: '#6B7280', dark: '#9CA3AF' },  // Gray
 };
 
 module.exports = { themeColors };

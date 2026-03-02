@@ -13,7 +13,8 @@ function getApiKey(runtimeKey?: string): string {
   return key;
 }
 
-async function callOpenAI(messages: OpenAIMessage[], temperature: number = 0.7, apiKey?: string): Promise<string> {
+// gpt-5-nano only supports default temperature (1) — omit the parameter entirely
+async function callOpenAI(messages: OpenAIMessage[], _temperature?: number, apiKey?: string): Promise<string> {
   const key = getApiKey(apiKey);
 
   try {
@@ -26,7 +27,6 @@ async function callOpenAI(messages: OpenAIMessage[], temperature: number = 0.7, 
       body: JSON.stringify({
         model: 'gpt-5-nano-2025-08-07',
         messages,
-        temperature,
         max_completion_tokens: 1000,
       }),
     });

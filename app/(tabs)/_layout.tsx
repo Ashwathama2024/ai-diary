@@ -1,26 +1,58 @@
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-import { HapticTab } from "@/components/haptic-tab";
-import { IconSymbol } from "@/components/ui/icon-symbol";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useAppContext } from "@/lib/app-context";
+import { HapticTab } from "@/components/haptic-tab";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+
+// Pill-style colored tab icon
+function TabIcon({
+  name,
+  focused,
+  activeColor,
+  inactiveColor,
+}: {
+  name: keyof typeof MaterialIcons.glyphMap;
+  focused: boolean;
+  activeColor: string;
+  inactiveColor: string;
+}) {
+  return (
+    <View style={{
+      alignItems: 'center', justifyContent: 'center',
+      width: 44, height: 30, borderRadius: 15,
+      backgroundColor: focused ? activeColor + '22' : 'transparent',
+    }}>
+      <MaterialIcons
+        name={name}
+        size={24}
+        color={focused ? activeColor : inactiveColor}
+      />
+    </View>
+  );
+}
 
 export default function TabLayout() {
   const colors = useColors();
   const { settings } = useAppContext();
   const insets = useSafeAreaInsets();
   const bottomPadding = Platform.OS === "web" ? 12 : Math.max(insets.bottom, 8);
-  const tabBarHeight = 56 + bottomPadding;
-  const accentColor = settings.accentColor || colors.tint;
+  const tabBarHeight = 64 + bottomPadding;
+  const accent = settings.accentColor || '#7C3AED';
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: accentColor,
+        tabBarActiveTintColor: accent,
+        tabBarInactiveTintColor: colors.muted,
         headerShown: false,
         tabBarButton: HapticTab,
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
+          marginTop: 1,
+        },
         tabBarStyle: {
           paddingTop: 8,
           paddingBottom: bottomPadding,
@@ -28,37 +60,55 @@ export default function TabLayout() {
           backgroundColor: colors.background,
           borderTopColor: colors.border,
           borderTopWidth: 0.5,
+          elevation: 8,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.06,
+          shadowRadius: 8,
         },
       }}
     >
+      {/* ── Main Tabs ─────────────────────────────────────── */}
       <Tabs.Screen
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="cottage" focused={focused} activeColor={accent} inactiveColor={colors.muted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="notes"
         options={{
-          title: "Notes",
-          tabBarIcon: ({ color }) => <IconSymbol size={26} name="note.text" color={color} />,
+          title: "Diary",
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="auto-stories" focused={focused} activeColor="#EC4899" inactiveColor={colors.muted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="tasks"
         options={{
           title: "Tasks",
-          tabBarIcon: ({ color }) => <IconSymbol size={26} name="checklist" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="check-circle" focused={focused} activeColor="#10B981" inactiveColor={colors.muted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color }) => <IconSymbol size={26} name="gearshape.fill" color={color} />,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="tune" focused={focused} activeColor="#F59E0B" inactiveColor={colors.muted} />
+          ),
         }}
       />
+
+      {/* ── Hidden editor screens (full-screen, not tabs) ─── */}
+      <Tabs.Screen name="note-editor" options={{ href: null }} />
+      <Tabs.Screen name="task-editor" options={{ href: null }} />
     </Tabs>
   );
 }
