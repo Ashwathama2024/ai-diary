@@ -27,7 +27,7 @@ async function callOpenAI(messages: OpenAIMessage[], temperature: number = 0.7, 
         model: 'gpt-5-nano-2025-08-07',
         messages,
         temperature,
-        max_tokens: 1000,
+        max_completion_tokens: 1000,
       }),
     });
 
