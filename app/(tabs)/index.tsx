@@ -1,0 +1,236 @@
+import { ScrollView, Text, View, TouchableOpacity, ActivityIndicator } from "react-native";
+import { ScreenContainer } from "@/components/screen-container";
+import { useAppContext } from "@/lib/app-context";
+import { useRouter } from "expo-router";
+import { useColors } from "@/hooks/use-colors";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const CATEGORY_COLORS: Record<string, string> = {
+  work: '#3B82F6',
+  personal: '#EC4899',
+  ideas: '#F59E0B',
+  health: '#10B981',
+  finance: '#8B5CF6',
+  learning: '#F97316',
+  creative: '#06B6D4',
+  archive: '#6B7280',
+};
+
+const PRIORITY_COLORS: Record<string, string> = {
+  high: '#EF4444',
+  medium: '#F59E0B',
+  low: '#10B981',
+};
+
+export default function HomeScreen() {
+  const router = useRouter();
+  const { notes, tasks, settings, isLoading } = useAppContext();
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const accent = settings.accentColor || colors.primary;
+
+  if (isLoading) {
+    return (
+      <ScreenContainer className="flex-1 items-center justify-center">
+        <ActivityIndicator size="large" color={accent} />
+      </ScreenContainer>
+    );
+  }
+
+  const completedTasks = tasks.filter(t => t.completed).length;
+  const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
+  const pendingTasks = tasks.filter(t => !t.completed).slice(0, 3);
+
+  const formatDate = (ts: number) => {
+    const d = new Date(ts);
+    const now = new Date();
+    const diff = now.getTime() - d.getTime();
+    const days = Math.floor(diff / 86400000);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    return d.toLocaleDateString();
+  };
+
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  };
+
+  return (
+    <ScreenContainer className="flex-1 bg-background">
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}>
+        <View className="flex-1 px-5 py-6 gap-5">
+
+          {/* Greeting */}
+          <View className="pt-2">
+            <Text className="text-2xl font-bold text-foreground">{getGreeting()} 👋</Text>
+            <Text className="text-sm text-muted mt-1">Here's what's going on today</Text>
+          </View>
+
+          {/* Stats Row */}
+          <View className="flex-row gap-3">
+            <TouchableOpacity
+              onPress={() => router.push("/(tabs)/notes")}
+              className="flex-1 bg-surface rounded-2xl p-4 border border-border active:opacity-80"
+            >
+              <Text className="text-2xl mb-1">📝</Text>
+              <Text className="text-2xl font-bold text-foreground">{notes.length}</Text>
+              <Text className="text-xs text-muted mt-1">Notes</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => router.push("/(tabs)/tasks")}
+              className="flex-1 bg-surface rounded-2xl p-4 border border-border active:opacity-80"
+            >
+              <Text className="text-2xl mb-1">✅</Text>
+              <Text className="text-2xl font-bold text-foreground">{tasks.length}</Text>
+              <Text className="text-xs text-muted mt-1">Tasks</Text>
+            </TouchableOpacity>
+            <View
+              className="flex-1 rounded-2xl p-4"
+              style={{ backgroundColor: accent + '18', borderWidth: 1, borderColor: accent + '40' }}
+            >
+              <Text className="text-2xl mb-1">🎯</Text>
+              <Text className="text-2xl font-bold" style={{ color: accent }}>
+                {tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0}%
+              </Text>
+              <Text className="text-xs text-muted mt-1">Done</Text>
+            </View>
+          </View>
+
+          {/* Progress Bar */}
+          {tasks.length > 0 && (
+            <View className="bg-surface border border-border rounded-2xl p-4">
+              <View className="flex-row justify-between mb-2">
+                <Text className="text-sm font-semibold text-foreground">Task Progress</Text>
+                <Text className="text-xs text-muted">{completedTasks} of {tasks.length} done</Text>
+              </View>
+              <View className="h-3 bg-border rounded-full overflow-hidden">
+                <View
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${(completedTasks / tasks.length) * 100}%`,
+                    backgroundColor: accent,
+                  }}
+                />
+              </View>
+            </View>
+          )}
+
+          {/* Recent Notes */}
+          <View className="gap-3">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-base font-bold text-foreground">Recent Notes</Text>
+              <TouchableOpacity onPress={() => router.push("/(tabs)/notes")}>
+                <Text className="text-sm font-medium" style={{ color: accent }}>See all →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {recentNotes.length > 0 ? (
+              recentNotes.map(note => {
+                const catColor = CATEGORY_COLORS[note.category] || accent;
+                return (
+                  <TouchableOpacity
+                    key={note.id}
+                    onPress={() => router.push({ pathname: "/(tabs)/note-editor", params: { id: note.id } })}
+                    className="bg-surface rounded-xl border border-border overflow-hidden active:opacity-75 flex-row"
+                    style={{ borderLeftWidth: 4, borderLeftColor: catColor }}
+                  >
+                    <View className="flex-1 px-3 py-3">
+                      <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
+                        {note.title || "Untitled"}
+                      </Text>
+                      <Text className="text-xs text-muted mt-0.5" numberOfLines={1}>
+                        {note.content || "No content"}
+                      </Text>
+                    </View>
+                    <Text className="text-xs text-muted self-center pr-3">{formatDate(note.updatedAt)}</Text>
+                  </TouchableOpacity>
+                );
+              })
+            ) : (
+              <TouchableOpacity
+                onPress={() => router.push("/(tabs)/note-editor")}
+                className="bg-surface border border-dashed border-border rounded-xl p-4 items-center"
+              >
+                <Text className="text-sm text-muted">Tap to write your first note</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Pending Tasks */}
+          <View className="gap-3">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-base font-bold text-foreground">Pending Tasks</Text>
+              <TouchableOpacity onPress={() => router.push("/(tabs)/tasks")}>
+                <Text className="text-sm font-medium" style={{ color: accent }}>See all →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {pendingTasks.length > 0 ? (
+              pendingTasks.map(task => (
+                <TouchableOpacity
+                  key={task.id}
+                  onPress={() => router.push({ pathname: "/(tabs)/task-editor", params: { id: task.id } })}
+                  className="bg-surface rounded-xl border border-border p-3 flex-row items-center gap-3 active:opacity-75"
+                  style={{ borderLeftWidth: 4, borderLeftColor: PRIORITY_COLORS[task.priority] }}
+                >
+                  <View
+                    className="w-5 h-5 rounded-full border-2"
+                    style={{ borderColor: PRIORITY_COLORS[task.priority] }}
+                  />
+                  <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                    {task.title}
+                  </Text>
+                  <View
+                    className="px-2 py-0.5 rounded-full"
+                    style={{ backgroundColor: PRIORITY_COLORS[task.priority] + '20' }}
+                  >
+                    <Text className="text-xs font-semibold capitalize" style={{ color: PRIORITY_COLORS[task.priority] }}>
+                      {task.priority}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))
+            ) : (
+              tasks.length === 0 ? (
+                <TouchableOpacity
+                  onPress={() => router.push("/(tabs)/task-editor")}
+                  className="bg-surface border border-dashed border-border rounded-xl p-4 items-center"
+                >
+                  <Text className="text-sm text-muted">Tap to add your first task</Text>
+                </TouchableOpacity>
+              ) : (
+                <View className="bg-surface border border-border rounded-xl p-4 items-center">
+                  <Text className="text-2xl mb-1">🎉</Text>
+                  <Text className="text-sm font-medium text-foreground">All tasks complete!</Text>
+                </View>
+              )
+            )}
+          </View>
+
+          {/* Quick Add Buttons */}
+          <View className="flex-row gap-3 pt-2">
+            <TouchableOpacity
+              onPress={() => router.push("/(tabs)/note-editor")}
+              className="flex-1 rounded-2xl py-4 items-center active:opacity-80"
+              style={{ backgroundColor: accent }}
+            >
+              <Text className="text-xl mb-1">📝</Text>
+              <Text className="text-sm font-semibold text-white">New Note</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => router.push("/(tabs)/task-editor")}
+              className="flex-1 bg-surface border border-border rounded-2xl py-4 items-center active:opacity-80"
+            >
+              <Text className="text-xl mb-1">✓</Text>
+              <Text className="text-sm font-semibold text-foreground">New Task</Text>
+            </TouchableOpacity>
+          </View>
+
+        </View>
+      </ScrollView>
+    </ScreenContainer>
+  );
+}

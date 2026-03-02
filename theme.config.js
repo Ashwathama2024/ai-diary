@@ -1,0 +1,23 @@
+/** @type {const} */
+const themeColors = {
+  primary: { light: '#0a7ea4', dark: '#0a7ea4' },
+  background: { light: '#ffffff', dark: '#151718' },
+  surface: { light: '#f5f5f5', dark: '#1e2022' },
+  foreground: { light: '#11181C', dark: '#ECEDEE' },
+  muted: { light: '#687076', dark: '#9BA1A6' },
+  border: { light: '#E5E7EB', dark: '#334155' },
+  success: { light: '#22C55E', dark: '#4ADE80' },
+  warning: { light: '#F59E0B', dark: '#FBBF24' },
+  error: { light: '#EF4444', dark: '#F87171' },
+  // Category colors for notes and tasks
+  categoryWork: { light: '#3B82F6', dark: '#60A5FA' },
+  categoryPersonal: { light: '#EC4899', dark: '#F472B6' },
+  categoryIdeas: { light: '#F59E0B', dark: '#FBBF24' },
+  categoryHealth: { light: '#10B981', dark: '#34D399' },
+  categoryFinance: { light: '#8B5CF6', dark: '#A78BFA' },
+  categoryLearning: { light: '#F97316', dark: '#FB923C' },
+  categoryCreative: { light: '#06B6D4', dark: '#22D3EE' },
+  categoryArchive: { light: '#6B7280', dark: '#9CA3AF' },
+};
+
+module.exports = { themeColors };

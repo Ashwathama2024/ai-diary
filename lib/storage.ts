@@ -1,0 +1,153 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Note, Task, Category, AppSettings } from '@/types';
+
+const NOTES_KEY = 'notes_app_notes';
+const TASKS_KEY = 'notes_app_tasks';
+const CATEGORIES_KEY = 'notes_app_categories';
+const SETTINGS_KEY = 'notes_app_settings';
+
+// Default categories
+const DEFAULT_CATEGORIES: Category[] = [
+  { id: '1', name: 'Work', color: 'work', createdAt: Date.now() },
+  { id: '2', name: 'Personal', color: 'personal', createdAt: Date.now() },
+  { id: '3', name: 'Ideas', color: 'ideas', createdAt: Date.now() },
+  { id: '4', name: 'Health', color: 'health', createdAt: Date.now() },
+];
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'auto',
+  defaultFontSize: 16,
+  defaultFontFamily: 'default',
+};
+
+// Notes operations
+export async function getNotes(): Promise<Note[]> {
+  try {
+    const data = await AsyncStorage.getItem(NOTES_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (error) {
+    console.error('Error reading notes:', error);
+    return [];
+  }
+}
+
+export async function saveNote(note: Note): Promise<void> {
+  try {
+    const notes = await getNotes();
+    const index = notes.findIndex(n => n.id === note.id);
+    if (index >= 0) {
+      notes[index] = note;
+    } else {
+      notes.push(note);
+    }
+    await AsyncStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+  } catch (error) {
+    console.error('Error saving note:', error);
+  }
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  try {
+    const notes = await getNotes();
+    const filtered = notes.filter(n => n.id !== id);
+    await AsyncStorage.setItem(NOTES_KEY, JSON.stringify(filtered));
+  } catch (error) {
+    console.error('Error deleting note:', error);
+  }
+}
+
+// Tasks operations
+export async function getTasks(): Promise<Task[]> {
+  try {
+    const data = await AsyncStorage.getItem(TASKS_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (error) {
+    console.error('Error reading tasks:', error);
+    return [];
+  }
+}
+
+export async function saveTask(task: Task): Promise<void> {
+  try {
+    const tasks = await getTasks();
+    const index = tasks.findIndex(t => t.id === task.id);
+    if (index >= 0) {
+      tasks[index] = task;
+    } else {
+      tasks.push(task);
+    }
+    await AsyncStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
+  } catch (error) {
+    console.error('Error saving task:', error);
+  }
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  try {
+    const tasks = await getTasks();
+    const filtered = tasks.filter(t => t.id !== id);
+    await AsyncStorage.setItem(TASKS_KEY, JSON.stringify(filtered));
+  } catch (error) {
+    console.error('Error deleting task:', error);
+  }
+}
+
+// Categories operations
+export async function getCategories(): Promise<Category[]> {
+  try {
+    const data = await AsyncStorage.getItem(CATEGORIES_KEY);
+    if (data) {
+      return JSON.parse(data);
+    }
+    // Initialize with default categories
+    await AsyncStorage.setItem(CATEGORIES_KEY, JSON.stringify(DEFAULT_CATEGORIES));
+    return DEFAULT_CATEGORIES;
+  } catch (error) {
+    console.error('Error reading categories:', error);
+    return DEFAULT_CATEGORIES;
+  }
+}
+
+export async function saveCategory(category: Category): Promise<void> {
+  try {
+    const categories = await getCategories();
+    const index = categories.findIndex(c => c.id === category.id);
+    if (index >= 0) {
+      categories[index] = category;
+    } else {
+      categories.push(category);
+    }
+    await AsyncStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
+  } catch (error) {
+    console.error('Error saving category:', error);
+  }
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  try {
+    const categories = await getCategories();
+    const filtered = categories.filter(c => c.id !== id);
+    await AsyncStorage.setItem(CATEGORIES_KEY, JSON.stringify(filtered));
+  } catch (error) {
+    console.error('Error deleting category:', error);
+  }
+}
+
+// Settings operations
+export async function getSettings(): Promise<AppSettings> {
+  try {
+    const data = await AsyncStorage.getItem(SETTINGS_KEY);
+    return data ? JSON.parse(data) : DEFAULT_SETTINGS;
+  } catch (error) {
+    console.error('Error reading settings:', error);
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export async function saveSettings(settings: AppSettings): Promise<void> {
+  try {
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (error) {
+    console.error('Error saving settings:', error);
+  }
+}
