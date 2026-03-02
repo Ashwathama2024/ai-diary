@@ -1,15 +1,17 @@
 import {
   ScrollView, Text, View, TouchableOpacity, TextInput,
   Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
+  Animated,
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Note, CategoryType } from "@/types";
 import * as Haptics from "expo-haptics";
 import { executeNoteCommand, NoteCommandAction } from "@/lib/openai-service";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 const CATEGORY_COLORS: Record<string, string> = {
   work: '#3B82F6',
@@ -22,18 +24,26 @@ const CATEGORY_COLORS: Record<string, string> = {
   archive: '#6B7280',
 };
 
-const FONT_FAMILIES = ['default', 'serif', 'monospace', 'handwriting'] as const;
-const FONT_STYLES = ['regular', 'bold', 'italic', 'monospace'] as const;
+const CATEGORY_META: Record<string, { emoji: string; icon: keyof typeof MaterialIcons.glyphMap }> = {
+  work:     { emoji: '💼', icon: 'work' },
+  personal: { emoji: '👤', icon: 'person' },
+  ideas:    { emoji: '💡', icon: 'lightbulb' },
+  health:   { emoji: '❤️', icon: 'favorite' },
+  finance:  { emoji: '💰', icon: 'account-balance-wallet' },
+  learning: { emoji: '📚', icon: 'school' },
+  creative: { emoji: '🎨', icon: 'palette' },
+  archive:  { emoji: '📦', icon: 'inventory-2' },
+};
 
 const QUICK_COMMANDS = [
-  { label: '✨ Enhance', cmd: 'enhance and improve this note' },
-  { label: '📋 Summarize', cmd: 'summarize this note in 3 bullet points' },
-  { label: '✂️ Shorter', cmd: 'make this shorter and more concise' },
-  { label: '🔤 Fix grammar', cmd: 'fix spelling and grammar' },
-  { label: '📝 Formal', cmd: 'rewrite in a formal professional tone' },
-  { label: '🎯 Tasks', cmd: 'extract action items as tasks' },
-  { label: '🏷️ Auto-folder', cmd: 'move to the best matching category folder' },
-  { label: '💡 Expand', cmd: 'expand with more detail and examples' },
+  { label: 'Enhance', icon: 'auto-fix-high' as const, cmd: 'enhance and improve this note' },
+  { label: 'Summarize', icon: 'summarize' as const, cmd: 'summarize this note in 3 bullet points' },
+  { label: 'Shorter', icon: 'compress' as const, cmd: 'make this shorter and more concise' },
+  { label: 'Fix grammar', icon: 'spellcheck' as const, cmd: 'fix spelling and grammar' },
+  { label: 'Formal', icon: 'business-center' as const, cmd: 'rewrite in a formal professional tone' },
+  { label: 'Extract tasks', icon: 'task-alt' as const, cmd: 'extract action items as tasks' },
+  { label: 'Auto-folder', icon: 'folder-special' as const, cmd: 'move to the best matching category folder' },
+  { label: 'Expand', icon: 'expand' as const, cmd: 'expand with more detail and examples' },
 ];
 
 export default function NoteEditorScreen() {
@@ -47,13 +57,27 @@ export default function NoteEditorScreen() {
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<CategoryType>('personal');
   const [fontStyle, setFontStyle] = useState<'regular' | 'bold' | 'italic' | 'monospace'>('regular');
-  const [fontFamily, setFontFamily] = useState<'default' | 'serif' | 'monospace' | 'handwriting'>('default');
   const [fontSize, setFontSize] = useState(settings.defaultFontSize || 16);
 
   const [showAI, setShowAI] = useState(false);
   const [aiCommand, setAiCommand] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState<NoteCommandAction | null>(null);
+
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  // Pulse animation for AI button when no key
+  useEffect(() => {
+    if (!settings.openaiApiKey) return;
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.12, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 900, useNativeDriver: true }),
+      ])
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [settings.openaiApiKey]);
 
   useEffect(() => {
     if (id) {
@@ -63,7 +87,6 @@ export default function NoteEditorScreen() {
         setContent(note.content);
         setCategory(note.category);
         setFontStyle(note.fontStyle);
-        setFontFamily(note.fontFamily);
         setFontSize(note.fontSize);
       }
     }
@@ -71,7 +94,7 @@ export default function NoteEditorScreen() {
 
   const handleSave = async () => {
     if (!title.trim()) {
-      Alert.alert('Error', 'Please enter a note title');
+      Alert.alert('Missing title', 'Please enter a note title');
       return;
     }
     const note: Note = {
@@ -82,7 +105,7 @@ export default function NoteEditorScreen() {
       textColor: '#11181C',
       backgroundColor: '#FFFFFF',
       fontStyle,
-      fontFamily,
+      fontFamily: 'default',
       fontSize,
       createdAt: id ? (notes.find(n => n.id === id)?.createdAt || Date.now()) : Date.now(),
       updatedAt: Date.now(),
@@ -101,8 +124,9 @@ export default function NoteEditorScreen() {
     const apiKey = settings.openaiApiKey;
     if (!apiKey) {
       Alert.alert(
-        'API Key Required',
-        'Add your OpenAI API key in Settings → AI Assistant to use this feature.',
+        '🔑 API Key Required',
+        'Go to Settings → AI Assistant and add your OpenAI API key to use this feature.',
+        [{ text: 'Got it' }]
       );
       return;
     }
@@ -113,7 +137,7 @@ export default function NoteEditorScreen() {
       setAiResult(result);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (err: any) {
-      Alert.alert('AI Error', err.message || 'Something went wrong. Check your API key.');
+      Alert.alert('AI Error', err.message || 'Something went wrong. Check your API key in Settings.');
     } finally {
       setAiLoading(false);
     }
@@ -141,49 +165,76 @@ export default function NoteEditorScreen() {
           updatedAt: Date.now(),
         });
       }
-      Alert.alert('Tasks Created', `${aiResult.tasks.length} task(s) added to your Tasks tab.`);
+      Alert.alert('✅ Tasks Created', `${aiResult.tasks.length} task(s) added to your Tasks tab.`);
     }
     setAiResult(null);
     setAiCommand('');
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
+  const catColor = CATEGORY_COLORS[category];
+
   return (
-    <ScreenContainer className="flex-1 bg-background">
+    <ScreenContainer style={{ flex: 1, backgroundColor: colors.background }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        className="flex-1"
+        style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-          <View className="flex-1 px-5 py-4 gap-5">
+        {/* ── TOP HEADER BAR ─────────────────────────────────── */}
+        <View style={{
+          flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+          paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10,
+          borderBottomWidth: 1, borderBottomColor: colors.border,
+          backgroundColor: colors.background,
+        }}>
+          {/* Back */}
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={{
+              width: 40, height: 40, borderRadius: 20,
+              backgroundColor: colors.surface,
+              alignItems: 'center', justifyContent: 'center',
+            }}
+            activeOpacity={0.7}
+          >
+            <MaterialIcons name="arrow-back" size={22} color={colors.foreground} />
+          </TouchableOpacity>
 
-            {/* Header */}
-            <View className="flex-row items-center justify-between">
-              <TouchableOpacity onPress={() => router.back()} className="active:opacity-70">
-                <Text className="text-base font-semibold" style={{ color: accent }}>← Back</Text>
-              </TouchableOpacity>
-              <View className="flex-row items-center gap-2">
-                <TouchableOpacity
-                  onPress={() => { setShowAI(!showAI); setAiResult(null); }}
-                  className="px-3 py-2 rounded-full flex-row items-center gap-1"
-                  style={{
-                    backgroundColor: showAI ? accent : accent + '20',
-                    borderWidth: 1,
-                    borderColor: accent,
-                  }}
-                >
-                  <Text className="text-sm">✨</Text>
-                  <Text className="text-xs font-bold" style={{ color: showAI ? '#fff' : accent }}>AI</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleSave}
-                  className="px-5 py-2 rounded-full"
-                  style={{ backgroundColor: accent }}
-                >
-                  <Text className="text-sm font-semibold text-white">Save</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+          {/* Category pill */}
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', gap: 6,
+            paddingHorizontal: 12, paddingVertical: 6,
+            borderRadius: 20,
+            backgroundColor: catColor + '18',
+            borderWidth: 1, borderColor: catColor + '40',
+          }}>
+            <MaterialIcons name={CATEGORY_META[category]?.icon || 'folder'} size={14} color={catColor} />
+            <Text style={{ fontSize: 12, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>
+              {category}
+            </Text>
+          </View>
+
+          {/* Save */}
+          <TouchableOpacity
+            onPress={handleSave}
+            style={{
+              flexDirection: 'row', alignItems: 'center', gap: 6,
+              paddingHorizontal: 16, paddingVertical: 10,
+              borderRadius: 20, backgroundColor: accent,
+            }}
+            activeOpacity={0.8}
+          >
+            <MaterialIcons name="check" size={16} color="#fff" />
+            <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Save</Text>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 120 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={{ flex: 1, padding: 20, gap: 16 }}>
 
             {/* Title */}
             <TextInput
@@ -191,155 +242,256 @@ export default function NoteEditorScreen() {
               placeholderTextColor={colors.muted}
               value={title}
               onChangeText={setTitle}
-              className="text-2xl font-bold text-foreground border-b border-border pb-2"
+              style={{
+                fontSize: 26, fontWeight: '700',
+                color: colors.foreground,
+                borderBottomWidth: 2, borderBottomColor: accent + '40',
+                paddingBottom: 10,
+              }}
             />
+
+            {/* Formatting toolbar */}
+            <View style={{
+              flexDirection: 'row', alignItems: 'center', gap: 4,
+              paddingVertical: 8, paddingHorizontal: 4,
+              backgroundColor: colors.surface,
+              borderRadius: 12,
+            }}>
+              {/* Bold */}
+              <TouchableOpacity
+                onPress={() => setFontStyle(fontStyle === 'bold' ? 'regular' : 'bold')}
+                style={{
+                  width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+                  backgroundColor: fontStyle === 'bold' ? accent + '20' : 'transparent',
+                }}
+              >
+                <MaterialIcons name="format-bold" size={20} color={fontStyle === 'bold' ? accent : colors.muted} />
+              </TouchableOpacity>
+              {/* Italic */}
+              <TouchableOpacity
+                onPress={() => setFontStyle(fontStyle === 'italic' ? 'regular' : 'italic')}
+                style={{
+                  width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+                  backgroundColor: fontStyle === 'italic' ? accent + '20' : 'transparent',
+                }}
+              >
+                <MaterialIcons name="format-italic" size={20} color={fontStyle === 'italic' ? accent : colors.muted} />
+              </TouchableOpacity>
+
+              {/* Divider */}
+              <View style={{ width: 1, height: 24, backgroundColor: colors.border, marginHorizontal: 4 }} />
+
+              {/* Font size - */}
+              <TouchableOpacity
+                onPress={() => setFontSize(Math.max(12, fontSize - 2))}
+                style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <MaterialIcons name="text-decrease" size={20} color={colors.muted} />
+              </TouchableOpacity>
+              <View style={{
+                paddingHorizontal: 8, paddingVertical: 4,
+                borderRadius: 8, backgroundColor: accent + '15',
+              }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: accent }}>{fontSize}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setFontSize(Math.min(28, fontSize + 2))}
+                style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <MaterialIcons name="text-increase" size={20} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
 
             {/* Content */}
             <TextInput
-              placeholder="Write your note here..."
+              placeholder="Start writing..."
               placeholderTextColor={colors.muted}
               value={content}
               onChangeText={setContent}
               multiline
               textAlignVertical="top"
-              className="text-foreground leading-relaxed min-h-40"
               style={{
                 fontSize,
+                color: colors.foreground,
+                lineHeight: fontSize * 1.6,
+                minHeight: 200,
                 fontWeight: fontStyle === 'bold' ? 'bold' : 'normal',
                 fontStyle: fontStyle === 'italic' ? 'italic' : 'normal',
+                fontFamily: fontStyle === 'monospace' ? 'monospace' : undefined,
               }}
             />
 
-            {/* ── AI Command Bar ─────────────────────────────────── */}
+            {/* ── AI Panel (when open) ────────────────────────── */}
             {showAI && (
-              <View
-                className="rounded-2xl overflow-hidden"
-                style={{ borderWidth: 1.5, borderColor: accent }}
-              >
-                {/* Banner */}
-                <View
-                  className="px-4 py-3 flex-row items-center gap-2"
-                  style={{ backgroundColor: accent + '18' }}
-                >
-                  <Text>✨</Text>
-                  <Text className="text-sm font-bold flex-1" style={{ color: accent }}>
+              <View style={{
+                borderRadius: 20, overflow: 'hidden',
+                borderWidth: 1.5, borderColor: accent,
+                shadowColor: accent, shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.2, shadowRadius: 12, elevation: 8,
+              }}>
+                {/* AI Header */}
+                <View style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 8,
+                  padding: 14, backgroundColor: accent,
+                }}>
+                  <MaterialIcons name="auto-awesome" size={18} color="#fff" />
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff', flex: 1 }}>
                     AI Assistant
                   </Text>
-                  {!settings.openaiApiKey && (
-                    <View className="px-2 py-0.5 rounded-full" style={{ backgroundColor: '#EF444420' }}>
-                      <Text className="text-xs font-semibold" style={{ color: '#EF4444' }}>
-                        Add key in Settings
-                      </Text>
+                  {!settings.openaiApiKey ? (
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.25)' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#fff' }}>⚠ Add key in Settings</Text>
+                    </View>
+                  ) : (
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.25)' }}>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#fff' }}>● Active</Text>
                     </View>
                   )}
-                  {settings.openaiApiKey && (
-                    <View className="px-2 py-0.5 rounded-full" style={{ backgroundColor: '#10B98120' }}>
-                      <Text className="text-xs font-semibold" style={{ color: '#10B981' }}>Active</Text>
-                    </View>
-                  )}
+                  <TouchableOpacity onPress={() => { setShowAI(false); setAiResult(null); }}>
+                    <MaterialIcons name="close" size={20} color="rgba(255,255,255,0.8)" />
+                  </TouchableOpacity>
                 </View>
 
-                <View className="p-4 gap-3 bg-surface">
-                  {/* Quick chip commands */}
+                <View style={{ padding: 14, gap: 12, backgroundColor: colors.surface }}>
+                  {/* Quick command chips */}
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View className="flex-row gap-2">
-                      {QUICK_COMMANDS.map(({ label, cmd }) => (
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {QUICK_COMMANDS.map(({ label, icon, cmd }) => (
                         <TouchableOpacity
                           key={cmd}
                           onPress={() => runAiCommand(cmd)}
                           disabled={aiLoading}
-                          className="px-3 py-2 rounded-full border border-border bg-background active:opacity-70"
+                          style={{
+                            flexDirection: 'row', alignItems: 'center', gap: 5,
+                            paddingHorizontal: 12, paddingVertical: 8,
+                            borderRadius: 20,
+                            backgroundColor: colors.background,
+                            borderWidth: 1, borderColor: colors.border,
+                          }}
+                          activeOpacity={0.7}
                         >
-                          <Text className="text-xs font-medium text-foreground">{label}</Text>
+                          <MaterialIcons name={icon} size={14} color={accent} />
+                          <Text style={{ fontSize: 12, fontWeight: '500', color: colors.foreground }}>
+                            {label}
+                          </Text>
                         </TouchableOpacity>
                       ))}
                     </View>
                   </ScrollView>
 
                   {/* Custom command input */}
-                  <View className="flex-row gap-2 items-center">
-                    <TextInput
-                      value={aiCommand}
-                      onChangeText={setAiCommand}
-                      placeholder='"put in work folder", "translate to French"...'
-                      placeholderTextColor={colors.muted}
-                      className="flex-1 bg-background border border-border rounded-xl px-3 py-2.5 text-foreground text-sm"
-                      onSubmitEditing={() => runAiCommand(aiCommand)}
-                      returnKeyType="send"
-                    />
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <View style={{
+                      flex: 1, flexDirection: 'row', alignItems: 'center',
+                      backgroundColor: colors.background,
+                      borderWidth: 1, borderColor: colors.border,
+                      borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10,
+                      gap: 8,
+                    }}>
+                      <MaterialIcons name="chat" size={16} color={colors.muted} />
+                      <TextInput
+                        value={aiCommand}
+                        onChangeText={setAiCommand}
+                        placeholder='"put in work folder", "translate to French"...'
+                        placeholderTextColor={colors.muted}
+                        style={{ flex: 1, fontSize: 13, color: colors.foreground }}
+                        onSubmitEditing={() => runAiCommand(aiCommand)}
+                        returnKeyType="send"
+                      />
+                    </View>
                     <TouchableOpacity
                       onPress={() => runAiCommand(aiCommand)}
                       disabled={aiLoading || !aiCommand.trim()}
-                      className="w-11 h-11 rounded-xl items-center justify-center"
-                      style={{ backgroundColor: aiCommand.trim() ? accent : accent + '50' }}
+                      style={{
+                        width: 44, height: 44, borderRadius: 14,
+                        alignItems: 'center', justifyContent: 'center',
+                        backgroundColor: aiCommand.trim() ? accent : accent + '40',
+                      }}
+                      activeOpacity={0.8}
                     >
                       {aiLoading
                         ? <ActivityIndicator size="small" color="#fff" />
-                        : <Text className="text-white font-bold text-lg">→</Text>
+                        : <MaterialIcons name="send" size={18} color="#fff" />
                       }
                     </TouchableOpacity>
                   </View>
 
-                  {/* Loading state */}
+                  {/* Loading */}
                   {aiLoading && (
-                    <View className="flex-row items-center gap-2 py-1">
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
                       <ActivityIndicator size="small" color={accent} />
-                      <Text className="text-xs text-muted">AI is thinking...</Text>
+                      <Text style={{ fontSize: 12, color: colors.muted }}>AI is thinking...</Text>
                     </View>
                   )}
 
                   {/* Result preview */}
                   {aiResult && (
-                    <View
-                      className="rounded-xl p-3 gap-2"
-                      style={{ backgroundColor: accent + '10', borderWidth: 1, borderColor: accent + '40' }}
-                    >
-                      <Text className="text-xs font-bold" style={{ color: accent }}>
-                        AI Suggestion:
-                      </Text>
+                    <View style={{
+                      borderRadius: 14, padding: 14, gap: 10,
+                      backgroundColor: accent + '0D',
+                      borderWidth: 1, borderColor: accent + '30',
+                    }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <MaterialIcons name="auto-awesome" size={14} color={accent} />
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: accent }}>
+                          AI Suggestion
+                        </Text>
+                      </View>
 
                       {(aiResult.type === 'update_content' || aiResult.type === 'update_both') && (
-                        <Text className="text-sm text-foreground leading-relaxed" numberOfLines={6}>
+                        <Text style={{ fontSize: 13, color: colors.foreground, lineHeight: 20 }} numberOfLines={8}>
                           {aiResult.type === 'update_content' ? aiResult.content : aiResult.content}
                         </Text>
                       )}
                       {(aiResult.type === 'update_category' || aiResult.type === 'update_both') && (
-                        <Text className="text-sm text-foreground">
-                          📁 Move to{' '}
-                          <Text
-                            className="font-bold"
-                            style={{ color: CATEGORY_COLORS[aiResult.category] }}
-                          >
-                            {aiResult.category}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <MaterialIcons name="folder-special" size={16} color={CATEGORY_COLORS[aiResult.category]} />
+                          <Text style={{ fontSize: 13, color: colors.foreground }}>
+                            Move to{' '}
+                            <Text style={{ fontWeight: '700', color: CATEGORY_COLORS[aiResult.category], textTransform: 'capitalize' }}>
+                              {aiResult.category}
+                            </Text>
                           </Text>
-                          {' '}folder
-                        </Text>
+                        </View>
                       )}
                       {aiResult.type === 'create_tasks' && (
-                        <View className="gap-1">
+                        <View style={{ gap: 4 }}>
                           {aiResult.tasks.map((t, i) => (
-                            <Text key={i} className="text-sm text-foreground">• {t.title}</Text>
+                            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <MaterialIcons name="task-alt" size={14} color={accent} />
+                              <Text style={{ fontSize: 13, color: colors.foreground }}>{t.title}</Text>
+                            </View>
                           ))}
                         </View>
                       )}
                       {aiResult.type === 'answer' && (
-                        <Text className="text-sm text-foreground leading-relaxed">{aiResult.text}</Text>
+                        <Text style={{ fontSize: 13, color: colors.foreground, lineHeight: 20 }}>{aiResult.text}</Text>
                       )}
 
                       {aiResult.type !== 'answer' && (
-                        <View className="flex-row gap-2 mt-1">
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
                           <TouchableOpacity
                             onPress={applyAiResult}
-                            className="flex-1 py-2.5 rounded-lg items-center"
-                            style={{ backgroundColor: accent }}
+                            style={{
+                              flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+                              paddingVertical: 10, borderRadius: 10, gap: 6,
+                              backgroundColor: accent,
+                            }}
                           >
-                            <Text className="text-xs font-bold text-white">✓ Apply</Text>
+                            <MaterialIcons name="check" size={16} color="#fff" />
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Apply</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             onPress={() => setAiResult(null)}
-                            className="flex-1 py-2.5 rounded-lg items-center bg-background border border-border"
+                            style={{
+                              flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+                              paddingVertical: 10, borderRadius: 10, gap: 6,
+                              backgroundColor: colors.background,
+                              borderWidth: 1, borderColor: colors.border,
+                            }}
                           >
-                            <Text className="text-xs font-medium text-muted">✕ Discard</Text>
+                            <MaterialIcons name="close" size={16} color={colors.muted} />
+                            <Text style={{ fontSize: 13, color: colors.muted }}>Discard</Text>
                           </TouchableOpacity>
                         </View>
                       )}
@@ -350,92 +502,82 @@ export default function NoteEditorScreen() {
             )}
 
             {/* Folder (Category) */}
-            <View>
-              <Text className="text-xs font-semibold text-muted mb-2 uppercase tracking-wide">Folder</Text>
+            <View style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialIcons name="folder" size={14} color={colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 }}>
+                  Folder
+                </Text>
+              </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View className="flex-row gap-2">
-                  {(['work', 'personal', 'ideas', 'health', 'finance', 'learning', 'creative', 'archive'] as CategoryType[]).map(cat => (
-                    <TouchableOpacity
-                      key={cat}
-                      onPress={() => setCategory(cat)}
-                      className="px-3 py-2 rounded-full"
-                      style={{
-                        backgroundColor: category === cat ? CATEGORY_COLORS[cat] : CATEGORY_COLORS[cat] + '20',
-                        borderWidth: 1.5,
-                        borderColor: category === cat ? CATEGORY_COLORS[cat] : 'transparent',
-                      }}
-                    >
-                      <Text
-                        className="text-xs font-semibold capitalize"
-                        style={{ color: category === cat ? '#fff' : CATEGORY_COLORS[cat] }}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {(Object.keys(CATEGORY_META) as CategoryType[]).map(cat => {
+                    const meta = CATEGORY_META[cat];
+                    const selected = category === cat;
+                    const c = CATEGORY_COLORS[cat];
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        onPress={() => setCategory(cat)}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center', gap: 6,
+                          paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
+                          backgroundColor: selected ? c : c + '15',
+                          borderWidth: 1.5,
+                          borderColor: selected ? c : 'transparent',
+                        }}
+                        activeOpacity={0.7}
                       >
-                        {cat}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <MaterialIcons name={meta.icon} size={14} color={selected ? '#fff' : c} />
+                        <Text style={{
+                          fontSize: 12, fontWeight: '600', textTransform: 'capitalize',
+                          color: selected ? '#fff' : c,
+                        }}>
+                          {cat}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </ScrollView>
             </View>
 
-            {/* Font Style */}
-            <View>
-              <Text className="text-xs font-semibold text-muted mb-2 uppercase tracking-wide">Style</Text>
-              <View className="flex-row gap-2">
-                {FONT_STYLES.map(style => (
-                  <TouchableOpacity
-                    key={style}
-                    onPress={() => setFontStyle(style)}
-                    className="flex-1 py-2 rounded-lg border items-center"
-                    style={{
-                      borderColor: fontStyle === style ? accent : colors.border,
-                      backgroundColor: fontStyle === style ? accent + '18' : colors.surface,
-                    }}
-                  >
-                    <Text
-                      className="text-xs capitalize"
-                      style={{
-                        color: fontStyle === style ? accent : colors.foreground,
-                        fontWeight: style === 'bold' ? 'bold' : '500',
-                        fontStyle: style === 'italic' ? 'italic' : 'normal',
-                      }}
-                    >
-                      {style}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-
-            {/* Font Size */}
-            <View className="pb-4">
-              <View className="flex-row items-center justify-between mb-2">
-                <Text className="text-xs font-semibold text-muted uppercase tracking-wide">Font Size</Text>
-                <Text className="text-xs font-bold" style={{ color: accent }}>{fontSize}px</Text>
-              </View>
-              <View className="flex-row items-center gap-3">
-                <TouchableOpacity
-                  onPress={() => setFontSize(Math.max(12, fontSize - 2))}
-                  className="w-9 h-9 rounded-lg items-center justify-center border border-border bg-surface"
-                >
-                  <Text className="text-base font-bold text-foreground">−</Text>
-                </TouchableOpacity>
-                <View className="flex-1 h-2 bg-border rounded-full overflow-hidden">
-                  <View
-                    className="h-full rounded-full"
-                    style={{ width: `${((fontSize - 12) / 16) * 100}%`, backgroundColor: accent }}
-                  />
-                </View>
-                <TouchableOpacity
-                  onPress={() => setFontSize(Math.min(28, fontSize + 2))}
-                  className="w-9 h-9 rounded-lg items-center justify-center border border-border bg-surface"
-                >
-                  <Text className="text-base font-bold text-foreground">+</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
           </View>
         </ScrollView>
+
+        {/* ── FLOATING AI BUTTON ──────────────────────────────── */}
+        {!showAI && (
+          <View style={{
+            position: 'absolute', bottom: 28, right: 20,
+            alignItems: 'center',
+          }}>
+            <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowAI(true);
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                }}
+                style={{
+                  width: 60, height: 60, borderRadius: 30,
+                  backgroundColor: accent,
+                  alignItems: 'center', justifyContent: 'center',
+                  shadowColor: accent,
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.5,
+                  shadowRadius: 12,
+                  elevation: 12,
+                }}
+                activeOpacity={0.85}
+              >
+                <MaterialIcons name="auto-awesome" size={28} color="#fff" />
+              </TouchableOpacity>
+            </Animated.View>
+            <Text style={{ fontSize: 10, fontWeight: '700', color: accent, marginTop: 4, letterSpacing: 0.5 }}>
+              AI
+            </Text>
+          </View>
+        )}
+
       </KeyboardAvoidingView>
     </ScreenContainer>
   );
