@@ -1,6 +1,6 @@
 import {
   ScrollView, Text, View, TouchableOpacity, TextInput, Alert,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, Modal,
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
@@ -52,6 +52,8 @@ export default function TaskEditorScreen() {
   const [subfolderId, setSubfolderId] = useState<string | undefined>(undefined);
   const [parentTaskId, setParentTaskId] = useState<string | undefined>(parentId || undefined);
   const [priority, setPriority]     = useState<'high' | 'medium' | 'low'>('medium');
+  const [dueDate, setDueDate]       = useState<number | undefined>(undefined);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [completed, setCompleted]   = useState(false);
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function TaskEditorScreen() {
         setSubfolderId(task.subfolderId);
         setParentTaskId(task.parentTaskId);
         setPriority(task.priority);
+        setDueDate(task.dueDate);
         setCompleted(task.completed);
       }
     }
@@ -82,6 +85,7 @@ export default function TaskEditorScreen() {
       subfolderId,
       parentTaskId,
       priority,
+      dueDate,
       completed,
       createdAt: id ? (tasks.find(t => t.id === id)?.createdAt || Date.now()) : Date.now(),
       updatedAt: Date.now(),
@@ -288,6 +292,57 @@ export default function TaskEditorScreen() {
                 })}
               </View>
             </ScrollView>
+          </View>
+
+          {/* ── DUE DATE ───────────────────────────────────────── */}
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <MaterialIcons name="event" size={14} color={colors.muted} />
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 }}>
+                Due Date
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              {/* Quick date buttons */}
+              {[
+                { label: 'Today', days: 0 },
+                { label: 'Tomorrow', days: 1 },
+                { label: '+3 days', days: 3 },
+                { label: '+1 week', days: 7 },
+              ].map(opt => {
+                const target = new Date();
+                target.setDate(target.getDate() + opt.days);
+                target.setHours(23, 59, 59, 999);
+                const targetTs = target.getTime();
+                const isSelected = dueDate && Math.abs(dueDate - targetTs) < 86400000 &&
+                  new Date(dueDate).getDate() === target.getDate();
+                return (
+                  <TouchableOpacity
+                    key={opt.label}
+                    onPress={() => setDueDate(targetTs)}
+                    style={{
+                      paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14,
+                      backgroundColor: isSelected ? accent : colors.surface,
+                      borderWidth: 1, borderColor: isSelected ? accent : colors.border,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: isSelected ? '#fff' : colors.foreground }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              {dueDate && (
+                <TouchableOpacity onPress={() => setDueDate(undefined)} style={{ padding: 4 }}>
+                  <MaterialIcons name="close" size={16} color={colors.muted} />
+                </TouchableOpacity>
+              )}
+            </View>
+            {dueDate && (
+              <Text style={{ fontSize: 12, color: accent, fontWeight: '500' }}>
+                Due: {new Date(dueDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+              </Text>
+            )}
           </View>
 
           {/* ── SUBFOLDER ──────────────────────────────────────── */}

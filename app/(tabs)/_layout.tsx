@@ -88,6 +88,15 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="ai-chat"
+        options={{
+          title: "AI",
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="auto-awesome" focused={focused} activeColor={accent} inactiveColor={colors.muted} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="tasks"
         options={{
           title: "Tasks",

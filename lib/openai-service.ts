@@ -27,7 +27,7 @@ async function callOpenAI(messages: OpenAIMessage[], _temperature?: number, apiK
       body: JSON.stringify({
         model: 'gpt-5-nano-2025-08-07',
         messages,
-        max_completion_tokens: 1000,
+        max_completion_tokens: 2048,
       }),
     });
 
@@ -104,7 +104,7 @@ Respond with ONLY valid JSON, no other text.`;
       },
     ], 0.5);
 
-    const tasks = JSON.parse(response);
+    const tasks = safeParseJSON(response);
     return Array.isArray(tasks) ? tasks.slice(0, 3) : [];
   } catch (error) {
     console.error('Error generating tasks:', error);
@@ -225,12 +225,34 @@ Respond with ONLY valid JSON, no other text.`;
       },
     ]);
 
-    const ideas = JSON.parse(response);
+    const ideas = safeParseJSON(response);
     return Array.isArray(ideas) ? ideas : [];
   } catch (error) {
     console.error('Error generating ideas:', error);
     return [];
   }
+}
+
+// ─── Safe JSON parser ──────────────────────────────────────────────────────
+
+export function safeParseJSON(raw: string): any {
+  // Strip markdown code fences
+  let cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+  // Try direct parse
+  try { return JSON.parse(cleaned); } catch {}
+  // Try extracting first JSON object
+  const objStart = cleaned.indexOf('{');
+  const objEnd = cleaned.lastIndexOf('}');
+  if (objStart !== -1 && objEnd > objStart) {
+    try { return JSON.parse(cleaned.slice(objStart, objEnd + 1)); } catch {}
+  }
+  // Try extracting JSON array
+  const arrStart = cleaned.indexOf('[');
+  const arrEnd = cleaned.lastIndexOf(']');
+  if (arrStart !== -1 && arrEnd > arrStart) {
+    try { return JSON.parse(cleaned.slice(arrStart, arrEnd + 1)); } catch {}
+  }
+  return null;
 }
 
 // ─── AI Command Bar ────────────────────────────────────────────────────────
@@ -293,9 +315,11 @@ User command: "${command}"`;
       apiKey,
     );
 
-    // Strip possible markdown code fences
-    const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-    const parsed = JSON.parse(cleaned);
+    const parsed = safeParseJSON(raw);
+    if (!parsed) {
+      // Could not parse JSON — treat raw text as a plain answer
+      return { type: 'answer', text: raw.trim() || 'AI returned an unexpected response.' };
+    }
 
     switch (parsed.action) {
       case 'update_content':
