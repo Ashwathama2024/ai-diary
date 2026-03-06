@@ -7,7 +7,7 @@ import { useAppContext } from "@/lib/app-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { useState, useEffect } from "react";
-import { Task, CategoryType } from "@/types";
+import { Task, CategoryType, SubFolder } from "@/types";
 import * as Haptics from "expo-haptics";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
@@ -41,14 +41,16 @@ const PRIORITY_META = {
 
 export default function TaskEditorScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const { tasks, addTask, updateTask, settings } = useAppContext();
+  const { id, parentId, parentCategory } = useLocalSearchParams<{ id?: string; parentId?: string; parentCategory?: string }>();
+  const { tasks, addTask, updateTask, settings, subFolders } = useAppContext();
   const colors = useColors();
   const accent = settings.accentColor || colors.primary;
 
   const [title, setTitle]           = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory]     = useState<CategoryType>('personal');
+  const [category, setCategory]     = useState<CategoryType>(parentCategory as CategoryType || 'personal');
+  const [subfolderId, setSubfolderId] = useState<string | undefined>(undefined);
+  const [parentTaskId, setParentTaskId] = useState<string | undefined>(parentId || undefined);
   const [priority, setPriority]     = useState<'high' | 'medium' | 'low'>('medium');
   const [completed, setCompleted]   = useState(false);
 
@@ -59,6 +61,8 @@ export default function TaskEditorScreen() {
         setTitle(task.title);
         setDescription(task.description);
         setCategory(task.category);
+        setSubfolderId(task.subfolderId);
+        setParentTaskId(task.parentTaskId);
         setPriority(task.priority);
         setCompleted(task.completed);
       }
@@ -75,6 +79,8 @@ export default function TaskEditorScreen() {
       title: title.trim(),
       description,
       category,
+      subfolderId,
+      parentTaskId,
       priority,
       completed,
       createdAt: id ? (tasks.find(t => t.id === id)?.createdAt || Date.now()) : Date.now(),
@@ -119,7 +125,7 @@ export default function TaskEditorScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <MaterialIcons name="task-alt" size={16} color={accent} />
             <Text style={{ fontSize: 16, fontWeight: '700', color: colors.foreground }}>
-              {id ? 'Edit Task' : 'New Task'}
+              {id ? 'Edit Task' : parentTaskId ? 'New Subtask' : 'New Task'}
             </Text>
           </View>
 
@@ -283,6 +289,89 @@ export default function TaskEditorScreen() {
               </View>
             </ScrollView>
           </View>
+
+          {/* ── SUBFOLDER ──────────────────────────────────────── */}
+          {(() => {
+            const catFolders = subFolders.filter(sf => sf.category === category);
+            if (catFolders.length === 0) return null;
+            return (
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <MaterialIcons name="folder-open" size={14} color={colors.muted} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 }}>
+                    Subfolder
+                  </Text>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => setSubfolderId(undefined)}
+                      style={{
+                        flexDirection: 'row', alignItems: 'center', gap: 5,
+                        paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
+                        backgroundColor: !subfolderId ? accent : accent + '15',
+                        borderWidth: 1.5,
+                        borderColor: !subfolderId ? accent : 'transparent',
+                      }}
+                    >
+                      <MaterialIcons name="inbox" size={14} color={!subfolderId ? '#fff' : accent} />
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: !subfolderId ? '#fff' : accent }}>
+                        None
+                      </Text>
+                    </TouchableOpacity>
+                    {catFolders.map(sf => {
+                      const sel = subfolderId === sf.id;
+                      return (
+                        <TouchableOpacity
+                          key={sf.id}
+                          onPress={() => setSubfolderId(sf.id)}
+                          style={{
+                            flexDirection: 'row', alignItems: 'center', gap: 5,
+                            paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
+                            backgroundColor: sel ? accent : accent + '15',
+                            borderWidth: 1.5,
+                            borderColor: sel ? accent : 'transparent',
+                          }}
+                        >
+                          <MaterialIcons name="folder-open" size={14} color={sel ? '#fff' : accent} />
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: sel ? '#fff' : accent }}>
+                            {sf.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              </View>
+            );
+          })()}
+
+          {/* ── PARENT TASK (subtask indicator) ─────────────────── */}
+          {parentTaskId && (() => {
+            const parent = tasks.find(t => t.id === parentTaskId);
+            if (!parent) return null;
+            return (
+              <View style={{
+                flexDirection: 'row', alignItems: 'center', gap: 10,
+                backgroundColor: accent + '0D',
+                borderRadius: 14, padding: 14,
+                borderWidth: 1, borderColor: accent + '25',
+              }}>
+                <MaterialIcons name="subdirectory-arrow-right" size={18} color={accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: accent, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                    Subtask of
+                  </Text>
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: colors.foreground, marginTop: 2 }}>
+                    {parent.title}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setParentTaskId(undefined)} style={{ padding: 4 }}>
+                  <MaterialIcons name="close" size={16} color={colors.muted} />
+                </TouchableOpacity>
+              </View>
+            );
+          })()}
 
           {/* ── STATUS ────────────────────────────────────────── */}
           <TouchableOpacity

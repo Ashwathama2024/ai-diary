@@ -8,7 +8,7 @@ import { useAppContext } from "@/lib/app-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { useState, useEffect, useRef } from "react";
-import { Note, CategoryType } from "@/types";
+import { Note, CategoryType, SubFolder } from "@/types";
 import * as Haptics from "expo-haptics";
 import { executeNoteCommand, NoteCommandAction } from "@/lib/openai-service";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -49,13 +49,14 @@ const QUICK_COMMANDS = [
 export default function NoteEditorScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { notes, addNote, updateNote, addTask, settings } = useAppContext();
+  const { notes, addNote, updateNote, addTask, settings, subFolders } = useAppContext();
   const colors = useColors();
   const accent = settings.accentColor || colors.primary;
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<CategoryType>('personal');
+  const [subfolderId, setSubfolderId] = useState<string | undefined>(undefined);
   const [fontStyle, setFontStyle] = useState<'regular' | 'bold' | 'italic' | 'monospace'>('regular');
   const [fontSize, setFontSize] = useState(settings.defaultFontSize || 16);
 
@@ -86,6 +87,7 @@ export default function NoteEditorScreen() {
         setTitle(note.title);
         setContent(note.content);
         setCategory(note.category);
+        setSubfolderId(note.subfolderId);
         setFontStyle(note.fontStyle);
         setFontSize(note.fontSize);
       }
@@ -102,6 +104,7 @@ export default function NoteEditorScreen() {
       title: title.trim(),
       content,
       category,
+      subfolderId,
       textColor: '#11181C',
       backgroundColor: '#FFFFFF',
       fontStyle,
@@ -541,6 +544,62 @@ export default function NoteEditorScreen() {
                 </View>
               </ScrollView>
             </View>
+
+            {/* Subfolder Picker */}
+            {(() => {
+              const catFolders = subFolders.filter(sf => sf.category === category);
+              if (catFolders.length === 0) return null;
+              return (
+                <View style={{ gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <MaterialIcons name="folder-open" size={14} color={colors.muted} />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 1 }}>
+                      Subfolder
+                    </Text>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={() => setSubfolderId(undefined)}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center', gap: 5,
+                          paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
+                          backgroundColor: !subfolderId ? accent : accent + '15',
+                          borderWidth: 1.5,
+                          borderColor: !subfolderId ? accent : 'transparent',
+                        }}
+                      >
+                        <MaterialIcons name="inbox" size={14} color={!subfolderId ? '#fff' : accent} />
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: !subfolderId ? '#fff' : accent }}>
+                          None
+                        </Text>
+                      </TouchableOpacity>
+                      {catFolders.map(sf => {
+                        const sel = subfolderId === sf.id;
+                        return (
+                          <TouchableOpacity
+                            key={sf.id}
+                            onPress={() => setSubfolderId(sf.id)}
+                            style={{
+                              flexDirection: 'row', alignItems: 'center', gap: 5,
+                              paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
+                              backgroundColor: sel ? accent : accent + '15',
+                              borderWidth: 1.5,
+                              borderColor: sel ? accent : 'transparent',
+                            }}
+                          >
+                            <MaterialIcons name="folder-open" size={14} color={sel ? '#fff' : accent} />
+                            <Text style={{ fontSize: 12, fontWeight: '600', color: sel ? '#fff' : accent }}>
+                              {sf.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </ScrollView>
+                </View>
+              );
+            })()}
 
           </View>
         </ScrollView>

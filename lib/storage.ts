@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Note, Task, Category, AppSettings } from '@/types';
+import { Note, Task, Category, SubFolder, AppSettings } from '@/types';
 
 const NOTES_KEY = 'notes_app_notes';
 const TASKS_KEY = 'notes_app_tasks';
 const CATEGORIES_KEY = 'notes_app_categories';
+const SUBFOLDERS_KEY = 'notes_app_subfolders';
 const SETTINGS_KEY = 'notes_app_settings';
 
 // Default categories
@@ -130,6 +131,42 @@ export async function deleteCategory(id: string): Promise<void> {
     await AsyncStorage.setItem(CATEGORIES_KEY, JSON.stringify(filtered));
   } catch (error) {
     console.error('Error deleting category:', error);
+  }
+}
+
+// SubFolder operations
+export async function getSubFolders(): Promise<SubFolder[]> {
+  try {
+    const data = await AsyncStorage.getItem(SUBFOLDERS_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (error) {
+    console.error('Error reading subfolders:', error);
+    return [];
+  }
+}
+
+export async function saveSubFolder(subfolder: SubFolder): Promise<void> {
+  try {
+    const subfolders = await getSubFolders();
+    const index = subfolders.findIndex(s => s.id === subfolder.id);
+    if (index >= 0) {
+      subfolders[index] = subfolder;
+    } else {
+      subfolders.push(subfolder);
+    }
+    await AsyncStorage.setItem(SUBFOLDERS_KEY, JSON.stringify(subfolders));
+  } catch (error) {
+    console.error('Error saving subfolder:', error);
+  }
+}
+
+export async function deleteSubFolder(id: string): Promise<void> {
+  try {
+    const subfolders = await getSubFolders();
+    const filtered = subfolders.filter(s => s.id !== id);
+    await AsyncStorage.setItem(SUBFOLDERS_KEY, JSON.stringify(filtered));
+  } catch (error) {
+    console.error('Error deleting subfolder:', error);
   }
 }
 

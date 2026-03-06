@@ -1,10 +1,11 @@
-import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput } from "react-native";
+import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput, Alert, Modal } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
 import { useRouter } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { useState, useMemo } from "react";
-import { Task } from "@/types";
+import { Task, SubFolder } from "@/types";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 const CATEGORY_COLORS: Record<string, string> = {
   work: '#3B82F6',
@@ -17,15 +18,15 @@ const CATEGORY_COLORS: Record<string, string> = {
   archive: '#6B7280',
 };
 
-const CATEGORY_EMOJIS: Record<string, string> = {
-  work: '💼',
-  personal: '👤',
-  ideas: '💡',
-  health: '❤️',
-  finance: '💰',
-  learning: '📚',
-  creative: '🎨',
-  archive: '📦',
+const CATEGORY_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
+  work: 'work',
+  personal: 'person',
+  ideas: 'lightbulb',
+  health: 'favorite',
+  finance: 'account-balance-wallet',
+  learning: 'school',
+  creative: 'palette',
+  archive: 'inventory-2',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -34,36 +35,53 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: '#10B981',
 };
 
-const PRIORITY_LABELS: Record<string, string> = {
-  high: '🔴 High',
-  medium: '🟡 Medium',
-  low: '🟢 Low',
+const PRIORITY_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
+  high: 'local-fire-department',
+  medium: 'schedule',
+  low: 'eco',
 };
 
 type SortOption = 'newest' | 'oldest' | 'priority' | 'title';
 
 export default function TasksScreen() {
   const router = useRouter();
-  const { tasks, updateTask, removeTask } = useAppContext();
+  const { tasks, updateTask, removeTask, subFolders, addSubFolder, updateSubFolder, removeSubFolder } = useAppContext();
   const { settings } = useAppContext();
   const colors = useColors();
   const accent = settings.accentColor || colors.primary;
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedSubfolder, setSelectedSubfolder] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [showSortMenu, setShowSortMenu] = useState(false);
+  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
+  const [showNewFolder, setShowNewFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [editingFolder, setEditingFolder] = useState<SubFolder | null>(null);
 
   const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
 
+  const categorySubfolders = useMemo(() => {
+    if (!selectedCategory) return [];
+    return subFolders.filter(sf => sf.category === selectedCategory);
+  }, [subFolders, selectedCategory]);
+
+  // Only show parent tasks (not subtasks) in the main list
   const filteredTasks = useMemo(() => {
     let result = tasks.filter(task => {
+      if (task.parentTaskId) return false; // subtasks shown under parent
       const matchesCategory = !selectedCategory || task.category === selectedCategory;
+      const matchesSubfolder = selectedSubfolder === null
+        ? true
+        : selectedSubfolder === '__none__'
+          ? !task.subfolderId
+          : task.subfolderId === selectedSubfolder;
       const matchesCompleted = showCompleted || !task.completed;
       const matchesSearch = task.title.toLowerCase().includes(searchText.toLowerCase()) ||
                             task.description.toLowerCase().includes(searchText.toLowerCase());
-      return matchesCategory && matchesCompleted && matchesSearch;
+      return matchesCategory && matchesSubfolder && matchesCompleted && matchesSearch;
     });
 
     switch (sortBy) {
@@ -73,17 +91,29 @@ export default function TasksScreen() {
       case 'title': return result.sort((a, b) => a.title.localeCompare(b.title));
       default: return result;
     }
-  }, [tasks, selectedCategory, showCompleted, searchText, sortBy]);
+  }, [tasks, selectedCategory, selectedSubfolder, showCompleted, searchText, sortBy]);
 
   const categories = useMemo(() => {
-    const unique = new Set(tasks.map(t => t.category));
+    const unique = new Set(tasks.filter(t => !t.parentTaskId).map(t => t.category));
     return Array.from(unique);
   }, [tasks]);
 
   const completedCount = tasks.filter(t => t.completed).length;
+  const totalTasks = tasks.length;
+
+  const getSubtasks = (parentId: string) => tasks.filter(t => t.parentTaskId === parentId);
 
   const handleToggleTask = async (task: Task) => {
-    await updateTask({ ...task, completed: !task.completed });
+    await updateTask({ ...task, completed: !task.completed, updatedAt: Date.now() });
+  };
+
+  const toggleExpand = (taskId: string) => {
+    setExpandedTasks(prev => {
+      const next = new Set(prev);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
   };
 
   const sortLabels: Record<SortOption, string> = {
@@ -93,70 +123,217 @@ export default function TasksScreen() {
     title: 'A → Z',
   };
 
-  const renderTaskCard = ({ item }: { item: Task }) => {
-    const catColor = CATEGORY_COLORS[item.category] || accent;
+  const handleCreateSubfolder = async () => {
+    if (!newFolderName.trim() || !selectedCategory) return;
+    if (editingFolder) {
+      await updateSubFolder({ ...editingFolder, name: newFolderName.trim() });
+    } else {
+      const sf: SubFolder = {
+        id: Date.now().toString(),
+        name: newFolderName.trim(),
+        category: selectedCategory as any,
+        createdAt: Date.now(),
+      };
+      await addSubFolder(sf);
+    }
+    setNewFolderName('');
+    setShowNewFolder(false);
+    setEditingFolder(null);
+  };
+
+  const handleDeleteSubfolder = (sf: SubFolder) => {
+    Alert.alert(
+      'Delete Subfolder',
+      `Delete "${sf.name}"? Tasks inside will be moved to the main category.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => {
+          removeSubFolder(sf.id);
+          if (selectedSubfolder === sf.id) setSelectedSubfolder(null);
+        }},
+      ]
+    );
+  };
+
+  const getSubfolderName = (sfId?: string) => {
+    if (!sfId) return null;
+    return subFolders.find(s => s.id === sfId)?.name || null;
+  };
+
+  const renderSubtaskRow = (subtask: Task) => {
     return (
       <View
-        className="bg-surface rounded-2xl mb-3 border border-border overflow-hidden"
-        style={{ borderLeftWidth: 4, borderLeftColor: PRIORITY_COLORS[item.priority] }}
+        key={subtask.id}
+        style={{
+          flexDirection: 'row', alignItems: 'center', gap: 10,
+          paddingVertical: 10, paddingHorizontal: 14,
+          marginLeft: 32,
+          borderLeftWidth: 2, borderLeftColor: accent + '40',
+        }}
       >
-        <View className="p-4 flex-row items-start gap-3">
+        <TouchableOpacity
+          onPress={() => handleToggleTask(subtask)}
+          style={{
+            width: 22, height: 22, borderRadius: 11,
+            borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+            backgroundColor: subtask.completed ? '#22C55E' : 'transparent',
+            borderColor: subtask.completed ? '#22C55E' : colors.border,
+          }}
+        >
+          {subtask.completed && <MaterialIcons name="check" size={12} color="#fff" />}
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.push({ pathname: "/(tabs)/task-editor", params: { id: subtask.id } })}
+          style={{ flex: 1 }}
+        >
+          <Text
+            style={{
+              fontSize: 13, color: subtask.completed ? colors.muted : colors.foreground,
+              textDecorationLine: subtask.completed ? 'line-through' : 'none',
+            }}
+            numberOfLines={1}
+          >
+            {subtask.title}
+          </Text>
+        </TouchableOpacity>
+        <View style={{
+          paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
+          backgroundColor: PRIORITY_COLORS[subtask.priority] + '20',
+        }}>
+          <MaterialIcons name={PRIORITY_ICONS[subtask.priority]} size={10} color={PRIORITY_COLORS[subtask.priority]} />
+        </View>
+        <TouchableOpacity onPress={() => removeTask(subtask.id)} style={{ padding: 4 }}>
+          <MaterialIcons name="close" size={14} color={colors.muted} />
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  const renderTaskCard = ({ item }: { item: Task }) => {
+    const catColor = CATEGORY_COLORS[item.category] || accent;
+    const subtasks = getSubtasks(item.id);
+    const completedSub = subtasks.filter(t => t.completed).length;
+    const isExpanded = expandedTasks.has(item.id);
+    const sfName = getSubfolderName(item.subfolderId);
+
+    return (
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderRadius: 16,
+          marginBottom: 12,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderLeftWidth: 4,
+          borderLeftColor: PRIORITY_COLORS[item.priority],
+          overflow: 'hidden',
+        }}
+      >
+        <View style={{ padding: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
           {/* Checkbox */}
           <TouchableOpacity
             onPress={() => handleToggleTask(item)}
-            className="w-7 h-7 rounded-full border-2 items-center justify-center mt-0.5 flex-shrink-0"
             style={{
+              width: 28, height: 28, borderRadius: 14,
+              borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+              marginTop: 2,
               backgroundColor: item.completed ? '#22C55E' : 'transparent',
               borderColor: item.completed ? '#22C55E' : colors.border,
             }}
           >
-            {item.completed && <Text className="text-white text-xs font-bold">✓</Text>}
+            {item.completed && <MaterialIcons name="check" size={14} color="#fff" />}
           </TouchableOpacity>
 
           {/* Content */}
           <TouchableOpacity
             onPress={() => router.push({ pathname: "/(tabs)/task-editor", params: { id: item.id } })}
-            className="flex-1"
+            style={{ flex: 1 }}
           >
             <Text
-              className={`text-base font-semibold mb-1 ${item.completed ? 'text-muted line-through' : 'text-foreground'}`}
+              style={{
+                fontSize: 15, fontWeight: '600', marginBottom: 4,
+                color: item.completed ? colors.muted : colors.foreground,
+                textDecorationLine: item.completed ? 'line-through' : 'none',
+              }}
               numberOfLines={1}
             >
               {item.title}
             </Text>
             {item.description !== '' && (
-              <Text className="text-sm text-muted leading-relaxed mb-2" numberOfLines={2}>
+              <Text style={{ fontSize: 13, color: colors.muted, lineHeight: 20, marginBottom: 8 }} numberOfLines={2}>
                 {item.description}
               </Text>
             )}
-            <View className="flex-row items-center gap-2 flex-wrap">
-              <View className="px-2 py-0.5 rounded-full" style={{ backgroundColor: catColor + '20' }}>
-                <Text className="text-xs font-medium" style={{ color: catColor }}>
-                  {CATEGORY_EMOJIS[item.category]} {item.category}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: catColor + '20' }}>
+                <Text style={{ fontSize: 10, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>
+                  {item.category}
                 </Text>
               </View>
-              <View
-                className="px-2 py-0.5 rounded-full"
-                style={{ backgroundColor: PRIORITY_COLORS[item.priority] + '20' }}
-              >
-                <Text
-                  className="text-xs font-semibold"
-                  style={{ color: PRIORITY_COLORS[item.priority] }}
-                >
-                  {PRIORITY_LABELS[item.priority]}
-                </Text>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: PRIORITY_COLORS[item.priority] + '20' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                  <MaterialIcons name={PRIORITY_ICONS[item.priority]} size={10} color={PRIORITY_COLORS[item.priority]} />
+                  <Text style={{ fontSize: 10, fontWeight: '600', color: PRIORITY_COLORS[item.priority], textTransform: 'capitalize' }}>
+                    {item.priority}
+                  </Text>
+                </View>
               </View>
+              {sfName && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: accent + '15' }}>
+                  <MaterialIcons name="folder-open" size={10} color={accent} />
+                  <Text style={{ fontSize: 10, fontWeight: '600', color: accent }}>{sfName}</Text>
+                </View>
+              )}
             </View>
           </TouchableOpacity>
 
           {/* Delete */}
-          <TouchableOpacity
-            onPress={() => removeTask(item.id)}
-            className="active:opacity-60 p-1"
-          >
-            <Text className="text-base">🗑️</Text>
+          <TouchableOpacity onPress={() => removeTask(item.id)} style={{ padding: 4 }}>
+            <MaterialIcons name="delete-outline" size={18} color={colors.muted} />
           </TouchableOpacity>
         </View>
+
+        {/* Subtasks section */}
+        {subtasks.length > 0 && (
+          <View>
+            <TouchableOpacity
+              onPress={() => toggleExpand(item.id)}
+              style={{
+                flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+                paddingHorizontal: 14, paddingVertical: 8,
+                borderTopWidth: 1, borderTopColor: colors.border,
+                backgroundColor: accent + '08',
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialIcons name="subdirectory-arrow-right" size={14} color={accent} />
+                <Text style={{ fontSize: 12, fontWeight: '600', color: accent }}>
+                  {completedSub}/{subtasks.length} subtasks
+                </Text>
+                {/* Mini progress */}
+                <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' }}>
+                  <View style={{ width: `${(completedSub / subtasks.length) * 100}%`, height: '100%', borderRadius: 2, backgroundColor: accent }} />
+                </View>
+              </View>
+              <MaterialIcons name={isExpanded ? 'expand-less' : 'expand-more'} size={18} color={accent} />
+            </TouchableOpacity>
+
+            {isExpanded && subtasks.map(renderSubtaskRow)}
+          </View>
+        )}
+
+        {/* Add subtask button */}
+        <TouchableOpacity
+          onPress={() => router.push({ pathname: "/(tabs)/task-editor", params: { parentId: item.id, parentCategory: item.category } })}
+          style={{
+            flexDirection: 'row', alignItems: 'center', gap: 6,
+            paddingHorizontal: 14, paddingVertical: 8,
+            borderTopWidth: 1, borderTopColor: colors.border,
+          }}
+        >
+          <MaterialIcons name="add-task" size={14} color={accent + '80'} />
+          <Text style={{ fontSize: 11, color: accent + '80', fontWeight: '500' }}>Add subtask</Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -170,7 +347,7 @@ export default function TasksScreen() {
             <View>
               <Text className="text-2xl font-bold text-foreground">Tasks</Text>
               <Text className="text-xs text-muted mt-0.5">
-                {completedCount}/{tasks.length} completed
+                {completedCount}/{totalTasks} completed
               </Text>
             </View>
             <TouchableOpacity
@@ -178,27 +355,30 @@ export default function TasksScreen() {
               className="w-11 h-11 rounded-full items-center justify-center active:opacity-80"
               style={{ backgroundColor: accent }}
             >
-              <Text className="text-2xl text-white font-bold leading-none">+</Text>
+              <MaterialIcons name="add" size={24} color="#fff" />
             </TouchableOpacity>
           </View>
 
           {/* Progress Bar */}
-          {tasks.length > 0 && (
+          {totalTasks > 0 && (
             <View
-              className="rounded-xl p-3 mb-3"
-              style={{ backgroundColor: accent + '15', borderWidth: 1, borderColor: accent + '30' }}
+              style={{
+                borderRadius: 14, padding: 12, marginBottom: 12,
+                backgroundColor: accent + '15',
+                borderWidth: 1, borderColor: accent + '30',
+              }}
             >
-              <View className="flex-row items-center justify-between mb-2">
-                <Text className="text-xs font-semibold text-foreground">Progress</Text>
-                <Text className="text-xs font-bold" style={{ color: accent }}>
-                  {Math.round((completedCount / tasks.length) * 100)}%
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: colors.foreground }}>Progress</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: accent }}>
+                  {Math.round((completedCount / totalTasks) * 100)}%
                 </Text>
               </View>
-              <View className="h-2 bg-border rounded-full overflow-hidden">
+              <View style={{ height: 6, backgroundColor: colors.border, borderRadius: 3, overflow: 'hidden' }}>
                 <View
-                  className="h-full rounded-full"
                   style={{
-                    width: `${(completedCount / tasks.length) * 100}%`,
+                    width: `${(completedCount / totalTasks) * 100}%`,
+                    height: '100%', borderRadius: 3,
                     backgroundColor: accent,
                   }}
                 />
@@ -207,18 +387,23 @@ export default function TasksScreen() {
           )}
 
           {/* Search */}
-          <View className="bg-surface border border-border rounded-xl px-3 py-2.5 flex-row items-center gap-2">
-            <Text className="text-base">🔍</Text>
+          <View style={{
+            backgroundColor: colors.surface,
+            borderWidth: 1, borderColor: colors.border, borderRadius: 14,
+            paddingHorizontal: 12, paddingVertical: 8,
+            flexDirection: 'row', alignItems: 'center', gap: 8,
+          }}>
+            <MaterialIcons name="search" size={18} color={colors.muted} />
             <TextInput
               placeholder="Search tasks..."
               placeholderTextColor={colors.muted}
               value={searchText}
               onChangeText={setSearchText}
-              className="flex-1 text-foreground text-sm"
+              style={{ flex: 1, color: colors.foreground, fontSize: 14 }}
             />
             {searchText.length > 0 && (
               <TouchableOpacity onPress={() => setSearchText('')}>
-                <Text className="text-muted text-base">✕</Text>
+                <MaterialIcons name="close" size={18} color={colors.muted} />
               </TouchableOpacity>
             )}
           </View>
@@ -233,7 +418,7 @@ export default function TasksScreen() {
               className="px-4 py-3 flex-1"
             >
               <TouchableOpacity
-                onPress={() => setSelectedCategory(null)}
+                onPress={() => { setSelectedCategory(null); setSelectedSubfolder(null); }}
                 className="px-3 py-1.5 rounded-full mr-2"
                 style={{
                   backgroundColor: selectedCategory === null ? accent : colors.surface,
@@ -245,27 +430,32 @@ export default function TasksScreen() {
                   className="text-xs font-semibold"
                   style={{ color: selectedCategory === null ? '#fff' : colors.foreground }}
                 >
-                  All ({tasks.length})
+                  All ({tasks.filter(t => !t.parentTaskId).length})
                 </Text>
               </TouchableOpacity>
               {categories.map(cat => {
-                const count = tasks.filter(t => t.category === cat).length;
+                const count = tasks.filter(t => t.category === cat && !t.parentTaskId).length;
+                const icon = CATEGORY_ICONS[cat] || 'folder';
                 return (
                   <TouchableOpacity
                     key={cat}
-                    onPress={() => setSelectedCategory(cat)}
-                    className="px-3 py-1.5 rounded-full mr-2"
+                    onPress={() => { setSelectedCategory(cat); setSelectedSubfolder(null); }}
                     style={{
+                      flexDirection: 'row', alignItems: 'center', gap: 4,
+                      paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 8,
                       backgroundColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.surface,
                       borderWidth: 1,
                       borderColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.border,
                     }}
                   >
+                    <MaterialIcons name={icon} size={12} color={selectedCategory === cat ? '#fff' : colors.foreground} />
                     <Text
-                      className="text-xs font-semibold capitalize"
-                      style={{ color: selectedCategory === cat ? '#fff' : colors.foreground }}
+                      style={{
+                        fontSize: 11, fontWeight: '600', textTransform: 'capitalize',
+                        color: selectedCategory === cat ? '#fff' : colors.foreground,
+                      }}
                     >
-                      {CATEGORY_EMOJIS[cat]} {cat} ({count})
+                      {cat} ({count})
                     </Text>
                   </TouchableOpacity>
                 );
@@ -274,25 +464,29 @@ export default function TasksScreen() {
               {/* Show/Hide completed toggle */}
               <TouchableOpacity
                 onPress={() => setShowCompleted(!showCompleted)}
-                className="px-3 py-1.5 rounded-full mr-2"
                 style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 4,
+                  paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 8,
                   backgroundColor: showCompleted ? colors.surface : '#22C55E20',
                   borderWidth: 1,
                   borderColor: showCompleted ? colors.border : '#22C55E',
                 }}
               >
+                <MaterialIcons name={showCompleted ? 'visibility' : 'visibility-off'} size={12} color={showCompleted ? colors.foreground : '#22C55E'} />
                 <Text
-                  className="text-xs font-semibold"
-                  style={{ color: showCompleted ? colors.foreground : '#22C55E' }}
+                  style={{
+                    fontSize: 11, fontWeight: '600',
+                    color: showCompleted ? colors.foreground : '#22C55E',
+                  }}
                 >
-                  {showCompleted ? '👁 Hide done' : '👁 Show done'}
+                  {showCompleted ? 'Hide done' : 'Show done'}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
 
             {/* Sort Button */}
             <TouchableOpacity onPress={() => setShowSortMenu(!showSortMenu)} className="py-2 px-2">
-              <Text className="text-lg">↕️</Text>
+              <MaterialIcons name="sort" size={20} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
@@ -306,12 +500,168 @@ export default function TasksScreen() {
                   className={`px-4 py-3 flex-row items-center justify-between ${i !== 3 ? 'border-b border-border' : ''}`}
                 >
                   <Text className="text-sm text-foreground">{sortLabels[opt]}</Text>
-                  {sortBy === opt && <Text style={{ color: accent }}>✓</Text>}
+                  {sortBy === opt && <MaterialIcons name="check" size={16} color={accent} />}
                 </TouchableOpacity>
               ))}
             </View>
           )}
         </View>
+
+        {/* Subfolder Bar */}
+        {selectedCategory && (
+          <View style={{ borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface + '80' }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8, flexDirection: 'row', alignItems: 'center' }}
+            >
+              <TouchableOpacity
+                onPress={() => setSelectedSubfolder(null)}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 4,
+                  paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                  backgroundColor: selectedSubfolder === null ? accent : colors.background,
+                  borderWidth: 1, borderColor: selectedSubfolder === null ? accent : colors.border,
+                }}
+              >
+                <MaterialIcons name="folder" size={12} color={selectedSubfolder === null ? '#fff' : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === null ? '#fff' : colors.foreground }}>All</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setSelectedSubfolder('__none__')}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 4,
+                  paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                  backgroundColor: selectedSubfolder === '__none__' ? accent : colors.background,
+                  borderWidth: 1, borderColor: selectedSubfolder === '__none__' ? accent : colors.border,
+                }}
+              >
+                <MaterialIcons name="inbox" size={12} color={selectedSubfolder === '__none__' ? '#fff' : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === '__none__' ? '#fff' : colors.foreground }}>Unfiled</Text>
+              </TouchableOpacity>
+
+              {categorySubfolders.map(sf => (
+                <TouchableOpacity
+                  key={sf.id}
+                  onPress={() => setSelectedSubfolder(sf.id)}
+                  onLongPress={() => {
+                    Alert.alert(sf.name, 'Choose an action', [
+                      { text: 'Rename', onPress: () => { setEditingFolder(sf); setNewFolderName(sf.name); setShowNewFolder(true); } },
+                      { text: 'Delete', style: 'destructive', onPress: () => handleDeleteSubfolder(sf) },
+                      { text: 'Cancel', style: 'cancel' },
+                    ]);
+                  }}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 4,
+                    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                    backgroundColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.background,
+                    borderWidth: 1,
+                    borderColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.border,
+                  }}
+                >
+                  <MaterialIcons name="folder-open" size={12} color={selectedSubfolder === sf.id ? '#fff' : CATEGORY_COLORS[selectedCategory] || accent} />
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === sf.id ? '#fff' : colors.foreground }}>
+                    {sf.name}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: selectedSubfolder === sf.id ? 'rgba(255,255,255,0.7)' : colors.muted }}>
+                    ({tasks.filter(t => t.subfolderId === sf.id && !t.parentTaskId).length})
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+              <TouchableOpacity
+                onPress={() => { setEditingFolder(null); setNewFolderName(''); setShowNewFolder(true); }}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 4,
+                  paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                  backgroundColor: colors.background,
+                  borderWidth: 1, borderColor: accent + '40',
+                  borderStyle: 'dashed',
+                }}
+              >
+                <MaterialIcons name="create-new-folder" size={13} color={accent} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: accent }}>New Folder</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        )}
+
+        {/* New Folder Modal */}
+        <Modal visible={showNewFolder} transparent animationType="fade">
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => { setShowNewFolder(false); setEditingFolder(null); }}
+            style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              style={{
+                width: '85%', backgroundColor: colors.background,
+                borderRadius: 20, padding: 24, gap: 16,
+                shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.2, shadowRadius: 20, elevation: 10,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialIcons name={editingFolder ? 'edit' : 'create-new-folder'} size={20} color={accent} />
+                <Text style={{ fontSize: 18, fontWeight: '700', color: colors.foreground }}>
+                  {editingFolder ? 'Rename Folder' : 'New Subfolder'}
+                </Text>
+              </View>
+              {selectedCategory && (
+                <View style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+                  backgroundColor: (CATEGORY_COLORS[selectedCategory] || accent) + '15',
+                  alignSelf: 'flex-start',
+                }}>
+                  <MaterialIcons name={CATEGORY_ICONS[selectedCategory] || 'folder'} size={12} color={CATEGORY_COLORS[selectedCategory] || accent} />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: CATEGORY_COLORS[selectedCategory] || accent, textTransform: 'capitalize' }}>
+                    in {selectedCategory}
+                  </Text>
+                </View>
+              )}
+              <TextInput
+                autoFocus
+                placeholder="Folder name..."
+                placeholderTextColor={colors.muted}
+                value={newFolderName}
+                onChangeText={setNewFolderName}
+                onSubmitEditing={handleCreateSubfolder}
+                style={{
+                  fontSize: 16, color: colors.foreground,
+                  backgroundColor: colors.surface,
+                  borderWidth: 1, borderColor: colors.border,
+                  borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12,
+                }}
+              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  onPress={() => { setShowNewFolder(false); setEditingFolder(null); }}
+                  style={{
+                    flex: 1, paddingVertical: 12, borderRadius: 12,
+                    backgroundColor: colors.surface, alignItems: 'center',
+                    borderWidth: 1, borderColor: colors.border,
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: colors.muted }}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleCreateSubfolder}
+                  style={{
+                    flex: 1, paddingVertical: 12, borderRadius: 12,
+                    backgroundColor: accent, alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>
+                    {editingFolder ? 'Rename' : 'Create'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
 
         {/* Tasks List */}
         {filteredTasks.length > 0 ? (
@@ -324,8 +674,8 @@ export default function TasksScreen() {
           />
         ) : (
           <View className="flex-1 items-center justify-center px-6">
-            <Text className="text-5xl mb-4">✅</Text>
-            <Text className="text-lg font-semibold text-foreground mb-2">
+            <MaterialIcons name="task-alt" size={48} color={colors.muted} />
+            <Text className="text-lg font-semibold text-foreground mb-2 mt-4">
               {searchText ? 'No results found' : 'No tasks'}
             </Text>
             <Text className="text-sm text-muted text-center">

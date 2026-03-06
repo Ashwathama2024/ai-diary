@@ -1,10 +1,11 @@
-import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput } from "react-native";
+import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput, Alert, Modal } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
 import { useRouter } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { useState, useMemo } from "react";
-import { Note } from "@/types";
+import { Note, SubFolder } from "@/types";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 const CATEGORY_COLORS: Record<string, string> = {
   work: '#3B82F6',
@@ -17,37 +18,52 @@ const CATEGORY_COLORS: Record<string, string> = {
   archive: '#6B7280',
 };
 
-const CATEGORY_EMOJIS: Record<string, string> = {
-  work: '💼',
-  personal: '👤',
-  ideas: '💡',
-  health: '❤️',
-  finance: '💰',
-  learning: '📚',
-  creative: '🎨',
-  archive: '📦',
+const CATEGORY_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
+  work: 'work',
+  personal: 'person',
+  ideas: 'lightbulb',
+  health: 'favorite',
+  finance: 'account-balance-wallet',
+  learning: 'school',
+  creative: 'palette',
+  archive: 'inventory-2',
 };
 
 type SortOption = 'newest' | 'oldest' | 'title' | 'category';
 
 export default function NotesScreen() {
   const router = useRouter();
-  const { notes, removeNote } = useAppContext();
+  const { notes, removeNote, subFolders, addSubFolder, updateSubFolder, removeSubFolder } = useAppContext();
   const colors = useColors();
   const { settings } = useAppContext();
   const accent = settings.accentColor || colors.primary;
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedSubfolder, setSelectedSubfolder] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [showSortMenu, setShowSortMenu] = useState(false);
+  const [showNewFolder, setShowNewFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [editingFolder, setEditingFolder] = useState<SubFolder | null>(null);
+
+  // Subfolders for the selected category
+  const categorySubfolders = useMemo(() => {
+    if (!selectedCategory) return [];
+    return subFolders.filter(sf => sf.category === selectedCategory);
+  }, [subFolders, selectedCategory]);
 
   const filteredNotes = useMemo(() => {
     let result = notes.filter(note => {
       const matchesCategory = !selectedCategory || note.category === selectedCategory;
+      const matchesSubfolder = selectedSubfolder === null
+        ? true
+        : selectedSubfolder === '__none__'
+          ? !note.subfolderId
+          : note.subfolderId === selectedSubfolder;
       const matchesSearch = note.title.toLowerCase().includes(searchText.toLowerCase()) ||
                            note.content.toLowerCase().includes(searchText.toLowerCase());
-      return matchesCategory && matchesSearch;
+      return matchesCategory && matchesSubfolder && matchesSearch;
     });
 
     switch (sortBy) {
@@ -57,7 +73,7 @@ export default function NotesScreen() {
       case 'category': return result.sort((a, b) => a.category.localeCompare(b.category));
       default: return result;
     }
-  }, [notes, selectedCategory, searchText, sortBy]);
+  }, [notes, selectedCategory, selectedSubfolder, searchText, sortBy]);
 
   const categories = useMemo(() => {
     const unique = new Set(notes.map(n => n.category));
@@ -87,42 +103,100 @@ export default function NotesScreen() {
     return words === 0 ? '' : `${words} word${words !== 1 ? 's' : ''}`;
   };
 
+  const handleCreateSubfolder = async () => {
+    if (!newFolderName.trim() || !selectedCategory) return;
+    if (editingFolder) {
+      await updateSubFolder({ ...editingFolder, name: newFolderName.trim() });
+    } else {
+      const sf: SubFolder = {
+        id: Date.now().toString(),
+        name: newFolderName.trim(),
+        category: selectedCategory as any,
+        createdAt: Date.now(),
+      };
+      await addSubFolder(sf);
+    }
+    setNewFolderName('');
+    setShowNewFolder(false);
+    setEditingFolder(null);
+  };
+
+  const handleDeleteSubfolder = (sf: SubFolder) => {
+    Alert.alert(
+      'Delete Subfolder',
+      `Delete "${sf.name}"? Notes inside will be moved to the main category.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => {
+          removeSubFolder(sf.id);
+          if (selectedSubfolder === sf.id) setSelectedSubfolder(null);
+        }},
+      ]
+    );
+  };
+
+  const getSubfolderName = (sfId?: string) => {
+    if (!sfId) return null;
+    const sf = subFolders.find(s => s.id === sfId);
+    return sf?.name || null;
+  };
+
   const renderNoteCard = ({ item }: { item: Note }) => {
     const catColor = CATEGORY_COLORS[item.category] || accent;
-    const catEmoji = CATEGORY_EMOJIS[item.category] || '📝';
+    const catIcon = CATEGORY_ICONS[item.category] || 'folder';
+    const sfName = getSubfolderName(item.subfolderId);
     return (
       <TouchableOpacity
         onPress={() => router.push({ pathname: "/(tabs)/note-editor", params: { id: item.id } })}
         onLongPress={() => {
           removeNote(item.id);
         }}
-        className="bg-surface rounded-2xl mb-3 border border-border overflow-hidden active:opacity-75"
-        style={{ borderLeftWidth: 4, borderLeftColor: catColor }}
+        style={{
+          backgroundColor: colors.surface,
+          borderRadius: 16,
+          marginBottom: 12,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderLeftWidth: 4,
+          borderLeftColor: catColor,
+          overflow: 'hidden',
+        }}
       >
-        <View className="p-4">
-          <View className="flex-row items-start justify-between mb-1">
-            <Text className="text-base font-semibold text-foreground flex-1 mr-2" numberOfLines={1}>
+        <View style={{ padding: 16 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: colors.foreground, flex: 1, marginRight: 8 }} numberOfLines={1}>
               {item.title || "Untitled"}
             </Text>
-            <Text className="text-base">{catEmoji}</Text>
+            <MaterialIcons name={catIcon} size={18} color={catColor} />
           </View>
-          <Text className="text-sm text-muted leading-relaxed mb-3" numberOfLines={2}>
+          <Text style={{ fontSize: 13, color: colors.muted, lineHeight: 20, marginBottom: 10 }} numberOfLines={2}>
             {item.content || "No content"}
           </Text>
-          <View className="flex-row items-center justify-between">
-            <View
-              className="px-2 py-0.5 rounded-full"
-              style={{ backgroundColor: catColor + '20' }}
-            >
-              <Text className="text-xs font-medium capitalize" style={{ color: catColor }}>
-                {item.category}
-              </Text>
-            </View>
-            <View className="flex-row items-center gap-2">
-              {wordCount(item.content) !== '' && (
-                <Text className="text-xs text-muted">{wordCount(item.content)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View
+                style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: catColor + '20' }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>
+                  {item.category}
+                </Text>
+              </View>
+              {sfName && (
+                <View
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: accent + '15' }}
+                >
+                  <MaterialIcons name="folder-open" size={10} color={accent} />
+                  <Text style={{ fontSize: 10, fontWeight: '600', color: accent }}>
+                    {sfName}
+                  </Text>
+                </View>
               )}
-              <Text className="text-xs text-muted">{formatDate(item.updatedAt)}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {wordCount(item.content) !== '' && (
+                <Text style={{ fontSize: 11, color: colors.muted }}>{wordCount(item.content)}</Text>
+              )}
+              <Text style={{ fontSize: 11, color: colors.muted }}>{formatDate(item.updatedAt)}</Text>
             </View>
           </View>
         </View>
@@ -145,23 +219,28 @@ export default function NotesScreen() {
               className="w-11 h-11 rounded-full items-center justify-center active:opacity-80"
               style={{ backgroundColor: accent }}
             >
-              <Text className="text-2xl text-white font-bold leading-none">+</Text>
+              <MaterialIcons name="add" size={24} color="#fff" />
             </TouchableOpacity>
           </View>
 
           {/* Search Bar */}
-          <View className="bg-surface border border-border rounded-xl px-3 py-2.5 flex-row items-center gap-2">
-            <Text className="text-base">🔍</Text>
+          <View style={{
+            backgroundColor: colors.surface,
+            borderWidth: 1, borderColor: colors.border, borderRadius: 14,
+            paddingHorizontal: 12, paddingVertical: 8,
+            flexDirection: 'row', alignItems: 'center', gap: 8,
+          }}>
+            <MaterialIcons name="search" size={18} color={colors.muted} />
             <TextInput
               placeholder="Search notes..."
               placeholderTextColor={colors.muted}
               value={searchText}
               onChangeText={setSearchText}
-              className="flex-1 text-foreground text-sm"
+              style={{ flex: 1, color: colors.foreground, fontSize: 14 }}
             />
             {searchText.length > 0 && (
               <TouchableOpacity onPress={() => setSearchText('')}>
-                <Text className="text-muted text-base">✕</Text>
+                <MaterialIcons name="close" size={18} color={colors.muted} />
               </TouchableOpacity>
             )}
           </View>
@@ -176,7 +255,7 @@ export default function NotesScreen() {
               className="px-4 py-3 flex-1"
             >
               <TouchableOpacity
-                onPress={() => setSelectedCategory(null)}
+                onPress={() => { setSelectedCategory(null); setSelectedSubfolder(null); }}
                 className="px-3 py-1.5 rounded-full mr-2"
                 style={{
                   backgroundColor: selectedCategory === null ? accent : colors.surface,
@@ -193,22 +272,27 @@ export default function NotesScreen() {
               </TouchableOpacity>
               {categories.map(cat => {
                 const count = notes.filter(n => n.category === cat).length;
+                const icon = CATEGORY_ICONS[cat] || 'folder';
                 return (
                   <TouchableOpacity
                     key={cat}
-                    onPress={() => setSelectedCategory(cat)}
-                    className="px-3 py-1.5 rounded-full mr-2"
+                    onPress={() => { setSelectedCategory(cat); setSelectedSubfolder(null); }}
                     style={{
+                      flexDirection: 'row', alignItems: 'center', gap: 4,
+                      paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 8,
                       backgroundColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.surface,
                       borderWidth: 1,
                       borderColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.border,
                     }}
                   >
+                    <MaterialIcons name={icon} size={12} color={selectedCategory === cat ? '#fff' : colors.foreground} />
                     <Text
-                      className="text-xs font-semibold capitalize"
-                      style={{ color: selectedCategory === cat ? '#fff' : colors.foreground }}
+                      style={{
+                        fontSize: 11, fontWeight: '600', textTransform: 'capitalize',
+                        color: selectedCategory === cat ? '#fff' : colors.foreground,
+                      }}
                     >
-                      {CATEGORY_EMOJIS[cat]} {cat} ({count})
+                      {cat} ({count})
                     </Text>
                   </TouchableOpacity>
                 );
@@ -220,7 +304,7 @@ export default function NotesScreen() {
               onPress={() => setShowSortMenu(!showSortMenu)}
               className="py-2 px-2"
             >
-              <Text className="text-lg">↕️</Text>
+              <MaterialIcons name="sort" size={20} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
@@ -234,12 +318,189 @@ export default function NotesScreen() {
                   className={`px-4 py-3 flex-row items-center justify-between ${i !== 3 ? 'border-b border-border' : ''}`}
                 >
                   <Text className="text-sm text-foreground">{sortLabels[opt]}</Text>
-                  {sortBy === opt && <Text style={{ color: accent }}>✓</Text>}
+                  {sortBy === opt && <MaterialIcons name="check" size={16} color={accent} />}
                 </TouchableOpacity>
               ))}
             </View>
           )}
         </View>
+
+        {/* Subfolder Bar - shows when a category is selected */}
+        {selectedCategory && (
+          <View style={{
+            borderBottomWidth: 1, borderBottomColor: colors.border,
+            backgroundColor: colors.surface + '80',
+          }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8, flexDirection: 'row', alignItems: 'center' }}
+            >
+              {/* All in category */}
+              <TouchableOpacity
+                onPress={() => setSelectedSubfolder(null)}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 4,
+                  paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                  backgroundColor: selectedSubfolder === null ? accent : colors.background,
+                  borderWidth: 1,
+                  borderColor: selectedSubfolder === null ? accent : colors.border,
+                }}
+              >
+                <MaterialIcons name="folder" size={12} color={selectedSubfolder === null ? '#fff' : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === null ? '#fff' : colors.foreground }}>
+                  All
+                </Text>
+              </TouchableOpacity>
+
+              {/* Unfiled */}
+              <TouchableOpacity
+                onPress={() => setSelectedSubfolder('__none__')}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 4,
+                  paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                  backgroundColor: selectedSubfolder === '__none__' ? accent : colors.background,
+                  borderWidth: 1,
+                  borderColor: selectedSubfolder === '__none__' ? accent : colors.border,
+                }}
+              >
+                <MaterialIcons name="inbox" size={12} color={selectedSubfolder === '__none__' ? '#fff' : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === '__none__' ? '#fff' : colors.foreground }}>
+                  Unfiled
+                </Text>
+              </TouchableOpacity>
+
+              {/* Existing subfolders */}
+              {categorySubfolders.map(sf => (
+                <TouchableOpacity
+                  key={sf.id}
+                  onPress={() => setSelectedSubfolder(sf.id)}
+                  onLongPress={() => {
+                    Alert.alert(sf.name, 'Choose an action', [
+                      { text: 'Rename', onPress: () => { setEditingFolder(sf); setNewFolderName(sf.name); setShowNewFolder(true); } },
+                      { text: 'Delete', style: 'destructive', onPress: () => handleDeleteSubfolder(sf) },
+                      { text: 'Cancel', style: 'cancel' },
+                    ]);
+                  }}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 4,
+                    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                    backgroundColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.background,
+                    borderWidth: 1,
+                    borderColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.border,
+                  }}
+                >
+                  <MaterialIcons name="folder-open" size={12} color={selectedSubfolder === sf.id ? '#fff' : CATEGORY_COLORS[selectedCategory] || accent} />
+                  <Text style={{
+                    fontSize: 11, fontWeight: '600',
+                    color: selectedSubfolder === sf.id ? '#fff' : colors.foreground,
+                  }}>
+                    {sf.name}
+                  </Text>
+                  <Text style={{
+                    fontSize: 10, fontWeight: '500',
+                    color: selectedSubfolder === sf.id ? 'rgba(255,255,255,0.7)' : colors.muted,
+                  }}>
+                    ({notes.filter(n => n.subfolderId === sf.id).length})
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+              {/* Add subfolder button */}
+              <TouchableOpacity
+                onPress={() => { setEditingFolder(null); setNewFolderName(''); setShowNewFolder(true); }}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 4,
+                  paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
+                  backgroundColor: colors.background,
+                  borderWidth: 1, borderColor: accent + '40',
+                  borderStyle: 'dashed',
+                }}
+              >
+                <MaterialIcons name="create-new-folder" size={13} color={accent} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: accent }}>
+                  New Folder
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        )}
+
+        {/* New Folder Modal */}
+        <Modal visible={showNewFolder} transparent animationType="fade">
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => { setShowNewFolder(false); setEditingFolder(null); }}
+            style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              style={{
+                width: '85%', backgroundColor: colors.background,
+                borderRadius: 20, padding: 24, gap: 16,
+                shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.2, shadowRadius: 20, elevation: 10,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialIcons name={editingFolder ? 'edit' : 'create-new-folder'} size={20} color={accent} />
+                <Text style={{ fontSize: 18, fontWeight: '700', color: colors.foreground }}>
+                  {editingFolder ? 'Rename Folder' : 'New Subfolder'}
+                </Text>
+              </View>
+              {selectedCategory && (
+                <View style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+                  backgroundColor: (CATEGORY_COLORS[selectedCategory] || accent) + '15',
+                  alignSelf: 'flex-start',
+                }}>
+                  <MaterialIcons name={CATEGORY_ICONS[selectedCategory] || 'folder'} size={12} color={CATEGORY_COLORS[selectedCategory] || accent} />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: CATEGORY_COLORS[selectedCategory] || accent, textTransform: 'capitalize' }}>
+                    in {selectedCategory}
+                  </Text>
+                </View>
+              )}
+              <TextInput
+                autoFocus
+                placeholder="Folder name..."
+                placeholderTextColor={colors.muted}
+                value={newFolderName}
+                onChangeText={setNewFolderName}
+                onSubmitEditing={handleCreateSubfolder}
+                style={{
+                  fontSize: 16, color: colors.foreground,
+                  backgroundColor: colors.surface,
+                  borderWidth: 1, borderColor: colors.border,
+                  borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12,
+                }}
+              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  onPress={() => { setShowNewFolder(false); setEditingFolder(null); }}
+                  style={{
+                    flex: 1, paddingVertical: 12, borderRadius: 12,
+                    backgroundColor: colors.surface, alignItems: 'center',
+                    borderWidth: 1, borderColor: colors.border,
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: colors.muted }}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleCreateSubfolder}
+                  style={{
+                    flex: 1, paddingVertical: 12, borderRadius: 12,
+                    backgroundColor: accent, alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>
+                    {editingFolder ? 'Rename' : 'Create'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
 
         {/* Notes List */}
         {filteredNotes.length > 0 ? (
@@ -252,8 +513,8 @@ export default function NotesScreen() {
           />
         ) : (
           <View className="flex-1 items-center justify-center px-6">
-            <Text className="text-5xl mb-4">📝</Text>
-            <Text className="text-lg font-semibold text-foreground mb-2">
+            <MaterialIcons name="note-add" size={48} color={colors.muted} />
+            <Text className="text-lg font-semibold text-foreground mb-2 mt-4">
               {searchText ? 'No results found' : 'No notes yet'}
             </Text>
             <Text className="text-sm text-muted text-center">

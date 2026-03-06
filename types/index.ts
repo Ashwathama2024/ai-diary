@@ -8,11 +8,21 @@ export interface Category {
   createdAt: number;
 }
 
+export interface SubFolder {
+  id: string;
+  name: string;
+  category: CategoryType;
+  icon?: string;
+  color?: string;
+  createdAt: number;
+}
+
 export interface Note {
   id: string;
   title: string;
   content: string;
   category: CategoryType;
+  subfolderId?: string;
   textColor: string;
   backgroundColor: string;
   fontStyle: 'regular' | 'bold' | 'italic' | 'monospace';
@@ -27,6 +37,8 @@ export interface Task {
   title: string;
   description: string;
   category: CategoryType;
+  subfolderId?: string;
+  parentTaskId?: string;
   priority: 'high' | 'medium' | 'low';
   completed: boolean;
   dueDate?: number;
