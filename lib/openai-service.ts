@@ -27,7 +27,8 @@ async function callOpenAI(messages: OpenAIMessage[], _temperature?: number, apiK
       body: JSON.stringify({
         model: 'gpt-5-nano-2025-08-07',
         messages,
-        max_completion_tokens: 2048,
+        max_completion_tokens: 4096,
+        response_format: { type: 'json_object' },
       }),
     });
 
@@ -343,6 +344,103 @@ User command: "${command}"`;
     return { type: 'answer', text: 'Done! No changes needed.' };
   } catch (error: any) {
     console.error('executeNoteCommand error:', error);
+    throw new Error(error?.message || 'AI command failed. Check your API key in Settings.');
+  }
+}
+
+// ─── AI Command Bar for Tasks ───────────────────────────────────────────────
+
+export type TaskCommandAction =
+  | { type: 'update_description'; description: string }
+  | { type: 'update_priority'; priority: 'high' | 'medium' | 'low' }
+  | { type: 'update_category'; category: CategoryType }
+  | { type: 'create_subtasks'; subtasks: Array<{ title: string; description: string; priority: 'high' | 'medium' | 'low' }> }
+  | { type: 'update_all'; description?: string; priority?: 'high' | 'medium' | 'low'; category?: CategoryType }
+  | { type: 'answer'; text: string };
+
+export async function executeTaskCommand(
+  command: string,
+  title: string,
+  description: string,
+  category: string,
+  priority: string,
+  apiKey: string,
+): Promise<TaskCommandAction> {
+  const VALID_CATEGORIES = ['work', 'personal', 'ideas', 'health', 'finance', 'learning', 'creative', 'archive'];
+
+  const systemPrompt = `You are an AI assistant built into a task management app. The user gives natural language commands about their task.
+
+You must respond with ONLY a valid JSON object. No other text.
+
+Available actions:
+1. update_description — rewrite/add/improve the task description
+2. update_priority — change the task priority
+3. update_category — move the task to a different category
+4. create_subtasks — break the task into subtasks
+5. update_all — change multiple fields at once
+6. answer — answer a question about the task
+
+Valid categories: ${VALID_CATEGORIES.join(', ')}
+Valid priorities: high, medium, low
+
+Response format (always valid JSON, no markdown):
+{ "action": "update_description", "description": "new description here" }
+{ "action": "update_priority", "priority": "high" }
+{ "action": "update_category", "category": "work" }
+{ "action": "create_subtasks", "subtasks": [{ "title": "...", "description": "...", "priority": "medium" }] }
+{ "action": "update_all", "description": "...", "priority": "high", "category": "work" }
+{ "action": "answer", "text": "answer here" }`;
+
+  const userPrompt = `Current task:
+Title: "${title}"
+Description: "${description}"
+Category: "${category}"
+Priority: "${priority}"
+
+User command: "${command}"`;
+
+  try {
+    const raw = await callOpenAI(
+      [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      0.4,
+      apiKey,
+    );
+
+    const parsed = safeParseJSON(raw);
+    if (!parsed) {
+      return { type: 'answer', text: raw.trim() || 'AI returned an unexpected response.' };
+    }
+
+    switch (parsed.action) {
+      case 'update_description':
+        return { type: 'update_description', description: parsed.description };
+      case 'update_priority': {
+        const p = parsed.priority?.toLowerCase();
+        if (p === 'high' || p === 'medium' || p === 'low') return { type: 'update_priority', priority: p };
+        break;
+      }
+      case 'update_category':
+        if (VALID_CATEGORIES.includes(parsed.category)) return { type: 'update_category', category: parsed.category as CategoryType };
+        break;
+      case 'create_subtasks':
+        return { type: 'create_subtasks', subtasks: parsed.subtasks || [] };
+      case 'update_all':
+        return {
+          type: 'update_all',
+          description: parsed.description,
+          priority: ['high', 'medium', 'low'].includes(parsed.priority) ? parsed.priority : undefined,
+          category: VALID_CATEGORIES.includes(parsed.category) ? parsed.category as CategoryType : undefined,
+        };
+      case 'answer':
+        return { type: 'answer', text: parsed.text };
+    }
+
+    return { type: 'answer', text: 'Done! No changes needed.' };
+  } catch (error: any) {
+    console.error('executeTaskCommand error:', error);
     throw new Error(error?.message || 'AI command failed. Check your API key in Settings.');
   }
 }

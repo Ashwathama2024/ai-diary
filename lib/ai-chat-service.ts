@@ -20,89 +20,168 @@ export interface ChatMessage {
   timestamp: number;
 }
 
+// ─── Query classification (semantic lookup) ──────────────────────────────
+
+type QueryScope = 'notes_only' | 'tasks_only' | 'both';
+
+interface QueryClassification {
+  scope: QueryScope;
+  filters: {
+    priority?: 'high' | 'medium' | 'low';
+    category?: string;
+    timeframe?: 'today' | 'this_week' | 'overdue';
+    completed?: boolean;
+  };
+}
+
+function classifyQuery(query: string): QueryClassification {
+  const q = query.toLowerCase();
+
+  // Determine scope
+  const noteKw = ['note', 'notes', 'wrote', 'written', 'diary', 'journal', 'write', 'writing', 'documented'];
+  const taskKw = ['task', 'tasks', 'todo', 'to-do', 'to do', 'pending', 'due', 'deadline', 'schedule', 'plan', 'remind', 'reminder', 'checklist'];
+
+  const hasNote = noteKw.some(k => q.includes(k));
+  const hasTask = taskKw.some(k => q.includes(k));
+
+  let scope: QueryScope = 'both';
+  if (hasNote && !hasTask) scope = 'notes_only';
+  else if (hasTask && !hasNote) scope = 'tasks_only';
+
+  // Determine filters
+  const filters: QueryClassification['filters'] = {};
+
+  if (q.includes('high priority') || q.includes('urgent') || q.includes('important')) filters.priority = 'high';
+  else if (q.includes('medium priority')) filters.priority = 'medium';
+  else if (q.includes('low priority')) filters.priority = 'low';
+
+  const cats = ['work', 'personal', 'ideas', 'health', 'finance', 'learning', 'creative', 'archive'];
+  for (const cat of cats) { if (q.includes(cat)) { filters.category = cat; break; } }
+
+  if (q.includes('today') || q.includes("today's") || q.includes('morning')) filters.timeframe = 'today';
+  else if (q.includes('this week') || q.includes('week')) filters.timeframe = 'this_week';
+  else if (q.includes('overdue') || q.includes('late') || q.includes('missed')) filters.timeframe = 'overdue';
+
+  if (q.includes('completed') || q.includes('done') || q.includes('finished')) filters.completed = true;
+
+  return { scope, filters };
+}
+
 // ─── Context builder ───────────────────────────────────────────────────────
 
-function buildContext(notes: Note[], tasks: Task[], subFolders: SubFolder[]): string {
+function buildContext(
+  notes: Note[],
+  tasks: Task[],
+  subFolders: SubFolder[],
+  cls: QueryClassification,
+): string {
   const now = new Date();
   const todayStr = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const todayEnd = todayStart + 86400000;
   const yesterdayStart = todayStart - 86400000;
 
-  // Summarize notes (last 20)
-  const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 20);
-  const notesSummary = recentNotes.map(n => {
-    const date = new Date(n.updatedAt);
-    const dateStr = date.getTime() >= todayStart ? 'today' : date.getTime() >= yesterdayStart ? 'yesterday' : date.toLocaleDateString();
-    const sf = n.subfolderId ? subFolders.find(s => s.id === n.subfolderId)?.name : null;
-    return `- [${n.id}] "${n.title}" (${n.category}${sf ? '/' + sf : ''}, ${dateStr}): ${n.content.substring(0, 80)}...`;
-  }).join('\n');
+  let result = `Today is ${todayStr}. Current time: ${now.toLocaleTimeString()}.
 
-  // Summarize tasks
-  const pendingTasks = tasks.filter(t => !t.completed && !t.parentTaskId);
-  const todayTasks = tasks.filter(t => t.dueDate && t.dueDate >= todayStart && t.dueDate < todayEnd && !t.completed);
-  const tasksSummary = pendingTasks.slice(0, 20).map(t => {
-    const sub = tasks.filter(s => s.parentTaskId === t.id);
-    const subInfo = sub.length > 0 ? ` (${sub.filter(s => s.completed).length}/${sub.length} subtasks)` : '';
-    const due = t.dueDate ? `, due: ${new Date(t.dueDate).toLocaleDateString()}` : '';
-    const sf = t.subfolderId ? subFolders.find(s => s.id === t.subfolderId)?.name : null;
-    return `- [${t.id}] "${t.title}" (${t.category}${sf ? '/' + sf : ''}, ${t.priority}${due})${subInfo}`;
-  }).join('\n');
-
-  // Subfolders
-  const foldersList = subFolders.map(sf => `- "${sf.name}" in ${sf.category}`).join('\n');
-
-  return `Today is ${todayStr}. Current time: ${now.toLocaleTimeString()}.
+IMPORTANT: The data below reflects the LATEST real-time state of the user's notes and tasks. Always base your answers on THIS data, not previous conversation context.
 
 USER'S DIARY DATA:
+`;
 
-Notes (${notes.length} total, showing recent):
-${notesSummary || '(no notes yet)'}
+  // ── Notes section (skip if tasks_only) ──
+  if (cls.scope !== 'tasks_only') {
+    let filteredNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt);
+    if (cls.filters.category) filteredNotes = filteredNotes.filter(n => n.category === cls.filters.category);
 
-Pending Tasks (${pendingTasks.length} pending, ${tasks.filter(t => t.completed).length} completed):
-${tasksSummary || '(no pending tasks)'}
+    const limit = cls.filters.category ? 30 : 20;
+    const recentNotes = filteredNotes.slice(0, limit);
+    const notesSummary = recentNotes.map(n => {
+      const date = new Date(n.updatedAt);
+      const dateStr = date.getTime() >= todayStart ? 'today' : date.getTime() >= yesterdayStart ? 'yesterday' : date.toLocaleDateString();
+      const sf = n.subfolderId ? subFolders.find(s => s.id === n.subfolderId)?.name : null;
+      return `- [${n.id}] "${n.title}" (${n.category}${sf ? '/' + sf : ''}, ${dateStr}): ${n.content.substring(0, 120)}...`;
+    }).join('\n');
 
-Tasks due today: ${todayTasks.length > 0 ? todayTasks.map(t => `"${t.title}"`).join(', ') : 'none'}
+    result += `\nNotes (${notes.length} total${cls.filters.category ? ', filtered: ' + cls.filters.category : ''}):\n${notesSummary || '(no matching notes)'}\n`;
+  }
 
-Subfolders:
-${foldersList || '(none created yet)'}
+  // ── Tasks section (skip if notes_only) ──
+  if (cls.scope !== 'notes_only') {
+    let filteredTasks = tasks.filter(t => !t.parentTaskId);
 
-Categories available: work, personal, ideas, health, finance, learning, creative, archive`;
+    if (cls.filters.completed !== undefined) {
+      filteredTasks = filteredTasks.filter(t => t.completed === cls.filters.completed);
+    } else {
+      filteredTasks = filteredTasks.filter(t => !t.completed);
+    }
+
+    if (cls.filters.priority) filteredTasks = filteredTasks.filter(t => t.priority === cls.filters.priority);
+    if (cls.filters.category) filteredTasks = filteredTasks.filter(t => t.category === cls.filters.category);
+
+    if (cls.filters.timeframe === 'today') {
+      filteredTasks = filteredTasks.filter(t => t.dueDate && t.dueDate >= todayStart && t.dueDate < todayEnd);
+    } else if (cls.filters.timeframe === 'this_week') {
+      const weekEnd = todayStart + 7 * 86400000;
+      filteredTasks = filteredTasks.filter(t => t.dueDate && t.dueDate >= todayStart && t.dueDate < weekEnd);
+    } else if (cls.filters.timeframe === 'overdue') {
+      filteredTasks = filteredTasks.filter(t => t.dueDate && t.dueDate < todayStart && !t.completed);
+    }
+
+    const limit = cls.filters.category || cls.filters.priority ? 30 : 20;
+    const tasksSummary = filteredTasks.slice(0, limit).map(t => {
+      const sub = tasks.filter(s => s.parentTaskId === t.id);
+      const subInfo = sub.length > 0 ? ` (${sub.filter(s => s.completed).length}/${sub.length} subtasks)` : '';
+      const due = t.dueDate ? `, due: ${new Date(t.dueDate).toLocaleDateString()}` : '';
+      const sf = t.subfolderId ? subFolders.find(s => s.id === t.subfolderId)?.name : null;
+      return `- [${t.id}] "${t.title}" (${t.category}${sf ? '/' + sf : ''}, ${t.priority}${due})${subInfo}`;
+    }).join('\n');
+
+    // Always include today's tasks even if filter is different
+    const todayTasks = tasks.filter(t => t.dueDate && t.dueDate >= todayStart && t.dueDate < todayEnd && !t.completed);
+
+    result += `\nPending Tasks (${filteredTasks.length} matching${cls.filters.priority ? ', ' + cls.filters.priority + ' priority' : ''}${cls.filters.category ? ', ' + cls.filters.category : ''}):\n${tasksSummary || '(no matching tasks)'}\n`;
+    result += `\nTasks due today: ${todayTasks.length > 0 ? todayTasks.map(t => `"${t.title}" [${t.id}]`).join(', ') : 'none'}\n`;
+  }
+
+  // ── Subfolders & categories (always include) ──
+  const foldersList = subFolders.map(sf => `- "${sf.name}" in ${sf.category}`).join('\n');
+  result += `\nSubfolders:\n${foldersList || '(none created yet)'}`;
+  result += `\n\nCategories available: work, personal, ideas, health, finance, learning, creative, archive`;
+
+  return result;
 }
 
 // ─── System prompt ─────────────────────────────────────────────────────────
 
-const SYSTEM_PROMPT = `You are the AI assistant inside "AI Diary", a personal notes and tasks app. You help the user manage their diary, notes, and tasks through natural conversation.
+const SYSTEM_PROMPT = `You are the AI assistant inside "AI Diary". Respond ONLY with valid JSON.
 
-You MUST respond with ONLY a valid JSON object. No markdown, no extra text.
+ACTIONS (pick one):
 
-Available actions:
+1. Text reply:
+{"action":"message","text":"Your helpful reply here. Use short paragraphs. Use bullet format: • item one • item two"}
 
-1. message — reply with text (for questions, summaries, suggestions)
-   { "action": "message", "text": "your response here" }
+2. Create note:
+{"action":"create_note","text":"Done! Created your note.","note":{"title":"Title","content":"Body text","category":"personal"}}
 
-2. create_note — create a new note for the user
-   { "action": "create_note", "text": "confirmation message", "note": { "title": "...", "content": "...", "category": "work" } }
+3. Create task:
+{"action":"create_task","text":"Done! Task added.","task":{"title":"Title","description":"Details","category":"work","priority":"medium"}}
 
-3. create_task — create a new task
-   { "action": "create_task", "text": "confirmation message", "task": { "title": "...", "description": "...", "category": "work", "priority": "medium", "dueDate": "2026-03-06" } }
-   dueDate is optional, use ISO date format YYYY-MM-DD.
+4. Show tasks (use IDs from context):
+{"action":"show_tasks","text":"Here are your pending tasks:","taskIds":["123","456"]}
 
-4. show_tasks — highlight specific tasks from the user's list (use their IDs)
-   { "action": "show_tasks", "text": "Here are your tasks for today...", "taskIds": ["id1", "id2"] }
+5. Show notes (use IDs from context):
+{"action":"show_notes","text":"Here are your notes:","noteIds":["123","456"]}
 
-5. show_notes — highlight specific notes (use their IDs)
-   { "action": "show_notes", "text": "Here are your recent work notes...", "noteIds": ["id1", "id2"] }
-
-Guidelines:
-- When the user says "note this" or "write down" → create_note
-- When the user says "add task" or "remind me" → create_task
-- When asking about "today's plan", "what's up today", "my schedule" → show relevant tasks/notes
-- When asking "what did I write" → show relevant notes
-- When asking to summarize → message with summary text
-- Pick the best category from context. Default to "personal" if unclear.
-- Draft proper well-written content for notes, not just raw user input.
-- Be warm, helpful, and concise.`;
+RULES:
+- "text" field must be clear, friendly, and well-formatted using bullet points (• ) for lists.
+- For briefings/summaries: start with a one-line greeting, then use bullets for each item.
+- For "today's plan" or "briefing": list each task/note as a bullet with its priority or category.
+- When user says "note this" or "write down" → create_note.
+- When user says "add task" or "remind me" → create_task.
+- Categories: work, personal, ideas, health, finance, learning, creative, archive.
+- Default category: personal. Default priority: medium.
+- Keep replies concise (under 200 words).
+- ONLY output JSON. No markdown fences, no extra text.`;
 
 // ─── Main chat function ────────────────────────────────────────────────────
 
@@ -116,7 +195,8 @@ export async function sendChatMessage(
 ): Promise<ChatAction> {
   if (!apiKey) throw new Error('OpenAI API key not configured. Add it in Settings.');
 
-  const context = buildContext(notes, tasks, subFolders);
+  const classification = classifyQuery(userMessage);
+  const context = buildContext(notes, tasks, subFolders, classification);
 
   // Build conversation messages
   const messages: Array<{ role: string; content: string }> = [
@@ -140,7 +220,8 @@ export async function sendChatMessage(
       body: JSON.stringify({
         model: 'gpt-5-nano-2025-08-07',
         messages,
-        max_completion_tokens: 2048,
+        max_completion_tokens: 4096,
+        response_format: { type: 'json_object' },
       }),
     });
 
@@ -154,7 +235,14 @@ export async function sendChatMessage(
 
     const parsed = safeParseJSON(raw);
     if (!parsed || !parsed.action) {
-      return { type: 'message', text: raw.trim() || 'I got a bit confused. Could you try rephrasing?' };
+      // Try to extract readable text from malformed response
+      const textMatch = raw.match(/"text"\s*:\s*"([^"]+)"/);
+      if (textMatch) {
+        return { type: 'message', text: textMatch[1] };
+      }
+      // Strip any JSON artifacts and show clean text
+      const cleaned = raw.replace(/[{}[\]"]/g, '').replace(/action\s*:\s*\w+/g, '').replace(/,\s*/g, ' ').trim();
+      return { type: 'message', text: cleaned || 'Sorry, I had trouble processing that. Could you try again?' };
     }
 
     switch (parsed.action) {

@@ -91,8 +91,19 @@ export default function NoteEditorScreen() {
         setFontStyle(note.fontStyle);
         setFontSize(note.fontSize);
       }
+    } else {
+      // Reset all fields for a brand-new note
+      setTitle('');
+      setContent('');
+      setCategory('personal');
+      setSubfolderId(undefined);
+      setFontStyle('regular');
+      setFontSize(settings.defaultFontSize || 16);
+      setShowAI(false);
+      setAiResult(null);
+      setAiCommand('');
     }
-  }, [id, notes]);
+  }, [id]);
 
   const handleSave = async () => {
     if (!title.trim()) {

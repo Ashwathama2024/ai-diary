@@ -165,22 +165,22 @@ export default function TasksScreen() {
       <View
         key={subtask.id}
         style={{
-          flexDirection: 'row', alignItems: 'center', gap: 10,
-          paddingVertical: 10, paddingHorizontal: 14,
-          marginLeft: 32,
-          borderLeftWidth: 2, borderLeftColor: accent + '40',
+          flexDirection: 'row', alignItems: 'center', gap: 8,
+          paddingVertical: 7, paddingHorizontal: 12,
+          marginLeft: 28,
+          borderLeftWidth: 2, borderLeftColor: accent + '30',
         }}
       >
         <TouchableOpacity
           onPress={() => handleToggleTask(subtask)}
           style={{
-            width: 22, height: 22, borderRadius: 11,
+            width: 18, height: 18, borderRadius: 9,
             borderWidth: 2, alignItems: 'center', justifyContent: 'center',
             backgroundColor: subtask.completed ? '#22C55E' : 'transparent',
             borderColor: subtask.completed ? '#22C55E' : colors.border,
           }}
         >
-          {subtask.completed && <MaterialIcons name="check" size={12} color="#fff" />}
+          {subtask.completed && <MaterialIcons name="check" size={10} color="#fff" />}
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => router.push({ pathname: "/(tabs)/task-editor", params: { id: subtask.id } })}
@@ -188,7 +188,7 @@ export default function TasksScreen() {
         >
           <Text
             style={{
-              fontSize: 13, color: subtask.completed ? colors.muted : colors.foreground,
+              fontSize: 12, color: subtask.completed ? colors.muted : colors.foreground,
               textDecorationLine: subtask.completed ? 'line-through' : 'none',
             }}
             numberOfLines={1}
@@ -197,13 +197,13 @@ export default function TasksScreen() {
           </Text>
         </TouchableOpacity>
         <View style={{
-          paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
-          backgroundColor: PRIORITY_COLORS[subtask.priority] + '20',
+          paddingHorizontal: 5, paddingVertical: 1, borderRadius: 8,
+          backgroundColor: PRIORITY_COLORS[subtask.priority] + '18',
         }}>
-          <MaterialIcons name={PRIORITY_ICONS[subtask.priority]} size={10} color={PRIORITY_COLORS[subtask.priority]} />
+          <MaterialIcons name={PRIORITY_ICONS[subtask.priority]} size={9} color={PRIORITY_COLORS[subtask.priority]} />
         </View>
-        <TouchableOpacity onPress={() => removeTask(subtask.id)} style={{ padding: 4 }}>
-          <MaterialIcons name="close" size={14} color={colors.muted} />
+        <TouchableOpacity onPress={() => removeTask(subtask.id)} style={{ padding: 3 }}>
+          <MaterialIcons name="close" size={12} color={colors.muted} />
         </TouchableOpacity>
       </View>
     );
@@ -220,28 +220,27 @@ export default function TasksScreen() {
       <View
         style={{
           backgroundColor: colors.surface,
-          borderRadius: 16,
-          marginBottom: 12,
+          borderRadius: 14,
+          marginBottom: 8,
           borderWidth: 1,
           borderColor: colors.border,
-          borderLeftWidth: 4,
+          borderLeftWidth: 3,
           borderLeftColor: PRIORITY_COLORS[item.priority],
           overflow: 'hidden',
         }}
       >
-        <View style={{ padding: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+        <View style={{ padding: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {/* Checkbox */}
           <TouchableOpacity
             onPress={() => handleToggleTask(item)}
             style={{
-              width: 28, height: 28, borderRadius: 14,
+              width: 24, height: 24, borderRadius: 12,
               borderWidth: 2, alignItems: 'center', justifyContent: 'center',
-              marginTop: 2,
               backgroundColor: item.completed ? '#22C55E' : 'transparent',
               borderColor: item.completed ? '#22C55E' : colors.border,
             }}
           >
-            {item.completed && <MaterialIcons name="check" size={14} color="#fff" />}
+            {item.completed && <MaterialIcons name="check" size={12} color="#fff" />}
           </TouchableOpacity>
 
           {/* Content */}
@@ -251,7 +250,7 @@ export default function TasksScreen() {
           >
             <Text
               style={{
-                fontSize: 15, fontWeight: '600', marginBottom: 4,
+                fontSize: 14, fontWeight: '600', marginBottom: 2,
                 color: item.completed ? colors.muted : colors.foreground,
                 textDecorationLine: item.completed ? 'line-through' : 'none',
               }}
@@ -260,28 +259,27 @@ export default function TasksScreen() {
               {item.title}
             </Text>
             {item.description !== '' && (
-              <Text style={{ fontSize: 13, color: colors.muted, lineHeight: 20, marginBottom: 8 }} numberOfLines={2}>
+              <Text style={{ fontSize: 12, color: colors.muted, lineHeight: 18, marginBottom: 4 }} numberOfLines={1}>
                 {item.description}
               </Text>
             )}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: catColor + '20' }}>
-                <Text style={{ fontSize: 10, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, backgroundColor: catColor + '18' }}>
+                <MaterialIcons name={CATEGORY_ICONS[item.category] || 'folder'} size={9} color={catColor} />
+                <Text style={{ fontSize: 9, fontWeight: '700', color: catColor, textTransform: 'capitalize' }}>
                   {item.category}
                 </Text>
               </View>
-              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: PRIORITY_COLORS[item.priority] + '20' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <MaterialIcons name={PRIORITY_ICONS[item.priority]} size={10} color={PRIORITY_COLORS[item.priority]} />
-                  <Text style={{ fontSize: 10, fontWeight: '600', color: PRIORITY_COLORS[item.priority], textTransform: 'capitalize' }}>
-                    {item.priority}
-                  </Text>
-                </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, backgroundColor: PRIORITY_COLORS[item.priority] + '18' }}>
+                <MaterialIcons name={PRIORITY_ICONS[item.priority]} size={9} color={PRIORITY_COLORS[item.priority]} />
+                <Text style={{ fontSize: 9, fontWeight: '700', color: PRIORITY_COLORS[item.priority], textTransform: 'capitalize' }}>
+                  {item.priority}
+                </Text>
               </View>
               {sfName && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: accent + '15' }}>
-                  <MaterialIcons name="folder-open" size={10} color={accent} />
-                  <Text style={{ fontSize: 10, fontWeight: '600', color: accent }}>{sfName}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, backgroundColor: accent + '12' }}>
+                  <MaterialIcons name="folder-open" size={9} color={accent} />
+                  <Text style={{ fontSize: 9, fontWeight: '700', color: accent }}>{sfName}</Text>
                 </View>
               )}
             </View>
@@ -289,7 +287,7 @@ export default function TasksScreen() {
 
           {/* Delete */}
           <TouchableOpacity onPress={() => removeTask(item.id)} style={{ padding: 4 }}>
-            <MaterialIcons name="delete-outline" size={18} color={colors.muted} />
+            <MaterialIcons name="delete-outline" size={16} color={colors.muted} />
           </TouchableOpacity>
         </View>
 
@@ -300,22 +298,22 @@ export default function TasksScreen() {
               onPress={() => toggleExpand(item.id)}
               style={{
                 flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                paddingHorizontal: 14, paddingVertical: 8,
+                paddingHorizontal: 10, paddingVertical: 6,
                 borderTopWidth: 1, borderTopColor: colors.border,
-                backgroundColor: accent + '08',
+                backgroundColor: accent + '06',
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <MaterialIcons name="subdirectory-arrow-right" size={14} color={accent} />
-                <Text style={{ fontSize: 12, fontWeight: '600', color: accent }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <MaterialIcons name="subdirectory-arrow-right" size={12} color={accent} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: accent }}>
                   {completedSub}/{subtasks.length} subtasks
                 </Text>
                 {/* Mini progress */}
-                <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' }}>
+                <View style={{ width: 32, height: 3, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' }}>
                   <View style={{ width: `${(completedSub / subtasks.length) * 100}%`, height: '100%', borderRadius: 2, backgroundColor: accent }} />
                 </View>
               </View>
-              <MaterialIcons name={isExpanded ? 'expand-less' : 'expand-more'} size={18} color={accent} />
+              <MaterialIcons name={isExpanded ? 'expand-less' : 'expand-more'} size={16} color={accent} />
             </TouchableOpacity>
 
             {isExpanded && subtasks.map(renderSubtaskRow)}
@@ -326,13 +324,13 @@ export default function TasksScreen() {
         <TouchableOpacity
           onPress={() => router.push({ pathname: "/(tabs)/task-editor", params: { parentId: item.id, parentCategory: item.category } })}
           style={{
-            flexDirection: 'row', alignItems: 'center', gap: 6,
-            paddingHorizontal: 14, paddingVertical: 8,
+            flexDirection: 'row', alignItems: 'center', gap: 5,
+            paddingHorizontal: 10, paddingVertical: 5,
             borderTopWidth: 1, borderTopColor: colors.border,
           }}
         >
-          <MaterialIcons name="add-task" size={14} color={accent + '80'} />
-          <Text style={{ fontSize: 11, color: accent + '80', fontWeight: '500' }}>Add subtask</Text>
+          <MaterialIcons name="add-task" size={12} color={accent + '70'} />
+          <Text style={{ fontSize: 10, color: accent + '70', fontWeight: '500' }}>Add subtask</Text>
         </TouchableOpacity>
       </View>
     );

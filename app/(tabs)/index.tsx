@@ -176,21 +176,19 @@ export default function HomeScreen() {
                 <TouchableOpacity
                   key={task.id}
                   onPress={() => router.push({ pathname: "/(tabs)/task-editor", params: { id: task.id } })}
-                  className="bg-surface rounded-xl border border-border p-3 flex-row items-center gap-3 active:opacity-75"
-                  style={{ borderLeftWidth: 4, borderLeftColor: PRIORITY_COLORS[task.priority] }}
+                  className="bg-surface rounded-xl border border-border flex-row items-center active:opacity-75"
+                  style={{ borderLeftWidth: 3, borderLeftColor: PRIORITY_COLORS[task.priority], paddingVertical: 8, paddingHorizontal: 10, gap: 8 }}
                 >
                   <View
-                    className="w-5 h-5 rounded-full border-2"
-                    style={{ borderColor: PRIORITY_COLORS[task.priority] }}
+                    style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: PRIORITY_COLORS[task.priority] }}
                   />
                   <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
                     {task.title}
                   </Text>
                   <View
-                    className="px-2 py-0.5 rounded-full"
-                    style={{ backgroundColor: PRIORITY_COLORS[task.priority] + '20' }}
+                    style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 10, backgroundColor: PRIORITY_COLORS[task.priority] + '18' }}
                   >
-                    <Text className="text-xs font-semibold capitalize" style={{ color: PRIORITY_COLORS[task.priority] }}>
+                    <Text style={{ fontSize: 10, fontWeight: '700', textTransform: 'capitalize', color: PRIORITY_COLORS[task.priority] }}>
                       {task.priority}
                     </Text>
                   </View>

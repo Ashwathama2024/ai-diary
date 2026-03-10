@@ -141,66 +141,96 @@ export default function NotesScreen() {
     return sf?.name || null;
   };
 
+  const handleDeleteNote = (note: Note) => {
+    Alert.alert(
+      'Delete Note',
+      `Delete "${note.title || 'Untitled'}"? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => removeNote(note.id) },
+      ]
+    );
+  };
+
   const renderNoteCard = ({ item }: { item: Note }) => {
     const catColor = CATEGORY_COLORS[item.category] || accent;
     const catIcon = CATEGORY_ICONS[item.category] || 'folder';
     const sfName = getSubfolderName(item.subfolderId);
     return (
-      <TouchableOpacity
-        onPress={() => router.push({ pathname: "/(tabs)/note-editor", params: { id: item.id } })}
-        onLongPress={() => {
-          removeNote(item.id);
-        }}
-        style={{
-          backgroundColor: colors.surface,
-          borderRadius: 16,
-          marginBottom: 12,
-          borderWidth: 1,
-          borderColor: colors.border,
-          borderLeftWidth: 4,
-          borderLeftColor: catColor,
-          overflow: 'hidden',
-        }}
-      >
-        <View style={{ padding: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: colors.foreground, flex: 1, marginRight: 8 }} numberOfLines={1}>
-              {item.title || "Untitled"}
+      <View style={{
+        flexDirection: 'row', alignItems: 'stretch',
+        marginBottom: 12,
+      }}>
+        <TouchableOpacity
+          onPress={() => router.push({ pathname: "/(tabs)/note-editor", params: { id: item.id } })}
+          style={{
+            flex: 1,
+            backgroundColor: colors.surface,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderLeftWidth: 4,
+            borderLeftColor: catColor,
+            overflow: 'hidden',
+          }}
+        >
+          <View style={{ padding: 16 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
+              <Text style={{ fontSize: 15, fontWeight: '600', color: colors.foreground, flex: 1, marginRight: 8 }} numberOfLines={1}>
+                {item.title || "Untitled"}
+              </Text>
+              <MaterialIcons name={catIcon} size={18} color={catColor} />
+            </View>
+            <Text style={{ fontSize: 13, color: colors.muted, lineHeight: 20, marginBottom: 10 }} numberOfLines={2}>
+              {item.content || "No content"}
             </Text>
-            <MaterialIcons name={catIcon} size={18} color={catColor} />
-          </View>
-          <Text style={{ fontSize: 13, color: colors.muted, lineHeight: 20, marginBottom: 10 }} numberOfLines={2}>
-            {item.content || "No content"}
-          </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <View
-                style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: catColor + '20' }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>
-                  {item.category}
-                </Text>
-              </View>
-              {sfName && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <View
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: accent + '15' }}
+                  style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: catColor + '20' }}
                 >
-                  <MaterialIcons name="folder-open" size={10} color={accent} />
-                  <Text style={{ fontSize: 10, fontWeight: '600', color: accent }}>
-                    {sfName}
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>
+                    {item.category}
                   </Text>
                 </View>
-              )}
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {wordCount(item.content) !== '' && (
-                <Text style={{ fontSize: 11, color: colors.muted }}>{wordCount(item.content)}</Text>
-              )}
-              <Text style={{ fontSize: 11, color: colors.muted }}>{formatDate(item.updatedAt)}</Text>
+                {sfName && (
+                  <View
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, backgroundColor: accent + '15' }}
+                  >
+                    <MaterialIcons name="folder-open" size={10} color={accent} />
+                    <Text style={{ fontSize: 10, fontWeight: '600', color: accent }}>
+                      {sfName}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {wordCount(item.content) !== '' && (
+                  <Text style={{ fontSize: 11, color: colors.muted }}>{wordCount(item.content)}</Text>
+                )}
+                <Text style={{ fontSize: 11, color: colors.muted }}>{formatDate(item.updatedAt)}</Text>
+              </View>
             </View>
           </View>
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+
+        {/* Delete button */}
+        <TouchableOpacity
+          onPress={() => handleDeleteNote(item)}
+          style={{
+            width: 36, alignItems: 'center', justifyContent: 'center',
+            marginLeft: 6,
+          }}
+        >
+          <View style={{
+            width: 30, height: 30, borderRadius: 15,
+            backgroundColor: '#EF4444' + '15',
+            alignItems: 'center', justifyContent: 'center',
+          }}>
+            <MaterialIcons name="close" size={16} color="#EF4444" />
+          </View>
+        </TouchableOpacity>
+      </View>
     );
   };
 
