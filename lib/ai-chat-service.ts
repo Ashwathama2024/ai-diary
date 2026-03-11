@@ -139,8 +139,14 @@ USER'S DIARY DATA:
     // Always include today's tasks even if filter is different
     const todayTasks = tasks.filter(t => t.dueDate && t.dueDate >= todayStart && t.dueDate < todayEnd && !t.completed);
 
+    // Always surface high-priority and overdue tasks (regardless of filters)
+    const highPriorityAll = tasks.filter(t => !t.parentTaskId && !t.completed && t.priority === 'high');
+    const overdueTasks = tasks.filter(t => !t.parentTaskId && !t.completed && t.dueDate && t.dueDate < todayStart);
+
     result += `\nPending Tasks (${filteredTasks.length} matching${cls.filters.priority ? ', ' + cls.filters.priority + ' priority' : ''}${cls.filters.category ? ', ' + cls.filters.category : ''}):\n${tasksSummary || '(no matching tasks)'}\n`;
-    result += `\nTasks due today: ${todayTasks.length > 0 ? todayTasks.map(t => `"${t.title}" [${t.id}]`).join(', ') : 'none'}\n`;
+    result += `\nTasks due today: ${todayTasks.length > 0 ? todayTasks.map(t => `"${t.title}" [${t.id}]`).join(', ') : 'none'}`;
+    result += `\n\nALL High Priority Tasks (${highPriorityAll.length}): ${highPriorityAll.length > 0 ? highPriorityAll.map(t => `"${t.title}" [${t.id}] (${t.category}${t.dueDate ? ', due: ' + new Date(t.dueDate).toLocaleDateString() : ''})`).join(', ') : 'none'}`;
+    result += `\n\nOverdue Tasks (${overdueTasks.length}): ${overdueTasks.length > 0 ? overdueTasks.map(t => `"${t.title}" [${t.id}] (was due: ${new Date(t.dueDate!).toLocaleDateString()})`).join(', ') : 'none'}\n`;
   }
 
   // ── Subfolders & categories (always include) ──
@@ -174,13 +180,14 @@ ACTIONS (pick one):
 
 RULES:
 - "text" field must be clear, friendly, and well-formatted using bullet points (• ) for lists.
-- For briefings/summaries: start with a one-line greeting, then use bullets for each item.
-- For "today's plan" or "briefing": list each task/note as a bullet with its priority or category.
+- For briefings/summaries: start with a one-line greeting mentioning today's date, then use bullets for each item.
+- For "today's plan" or "briefing": ALWAYS include ALL high priority tasks and ALL overdue tasks first (regardless of date), then list today's tasks, then recent notes. Group them clearly.
 - When user says "note this" or "write down" → create_note.
 - When user says "add task" or "remind me" → create_task.
 - Categories: work, personal, ideas, health, finance, learning, creative, archive.
 - Default category: personal. Default priority: medium.
-- Keep replies concise (under 200 words).
+- Keep replies concise (under 250 words).
+- Be date-aware: always know today's date from the context and reference it in time-related answers.
 - ONLY output JSON. No markdown fences, no extra text.`;
 
 // ─── Main chat function ────────────────────────────────────────────────────

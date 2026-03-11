@@ -60,6 +60,9 @@ export default function NoteEditorScreen() {
   const [fontStyle, setFontStyle] = useState<'regular' | 'bold' | 'italic' | 'monospace'>('regular');
   const [fontSize, setFontSize] = useState(settings.defaultFontSize || 16);
 
+  // ── View / Edit mode ──
+  const [viewMode, setViewMode] = useState<'view' | 'edit'>(id ? 'view' : 'edit');
+
   const [showAI, setShowAI] = useState(false);
   const [aiCommand, setAiCommand] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
@@ -90,6 +93,7 @@ export default function NoteEditorScreen() {
         setSubfolderId(note.subfolderId);
         setFontStyle(note.fontStyle);
         setFontSize(note.fontSize);
+        setViewMode('view');
       }
     } else {
       // Reset all fields for a brand-new note
@@ -102,6 +106,7 @@ export default function NoteEditorScreen() {
       setShowAI(false);
       setAiResult(null);
       setAiCommand('');
+      setViewMode('edit');
     }
   }, [id]);
 
@@ -214,35 +219,117 @@ export default function NoteEditorScreen() {
             <MaterialIcons name="arrow-back" size={22} color={colors.foreground} />
           </TouchableOpacity>
 
-          {/* Category pill */}
-          <View style={{
-            flexDirection: 'row', alignItems: 'center', gap: 6,
-            paddingHorizontal: 12, paddingVertical: 6,
-            borderRadius: 20,
-            backgroundColor: catColor + '18',
-            borderWidth: 1, borderColor: catColor + '40',
-          }}>
-            <MaterialIcons name={CATEGORY_META[category]?.icon || 'folder'} size={14} color={catColor} />
-            <Text style={{ fontSize: 12, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>
-              {category}
+          {/* Title + Category pill */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <MaterialIcons name="description" size={16} color={accent} />
+            <Text style={{ fontSize: 16, fontWeight: '700', color: colors.foreground }}>
+              {viewMode === 'view' ? 'Note' : id ? 'Edit Note' : 'New Note'}
             </Text>
           </View>
 
-          {/* Save */}
-          <TouchableOpacity
-            onPress={handleSave}
-            style={{
-              flexDirection: 'row', alignItems: 'center', gap: 6,
-              paddingHorizontal: 16, paddingVertical: 10,
-              borderRadius: 20, backgroundColor: accent,
-            }}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons name="check" size={16} color="#fff" />
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Save</Text>
-          </TouchableOpacity>
+          {/* Edit / Save */}
+          {viewMode === 'view' ? (
+            <TouchableOpacity
+              onPress={() => setViewMode('edit')}
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: 6,
+                paddingHorizontal: 16, paddingVertical: 10,
+                borderRadius: 20, backgroundColor: accent,
+              }}
+              activeOpacity={0.8}
+            >
+              <MaterialIcons name="edit" size={16} color="#fff" />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Edit</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              onPress={handleSave}
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: 6,
+                paddingHorizontal: 16, paddingVertical: 10,
+                borderRadius: 20, backgroundColor: accent,
+              }}
+              activeOpacity={0.8}
+            >
+              <MaterialIcons name="check" size={16} color="#fff" />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Save</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
+        {/* ═══════════════════════════════════════════════════════════════ */}
+        {/* ── VIEW MODE ─────────────────────────────────────────────── */}
+        {/* ═══════════════════════════════════════════════════════════════ */}
+        {viewMode === 'view' ? (
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 20, gap: 16, paddingBottom: 40 }}>
+            {/* Title */}
+            <Text style={{ fontSize: 22, fontWeight: '700', color: colors.foreground }}>{title || 'Untitled'}</Text>
+
+            {/* Metadata badges */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <View style={{
+                flexDirection: 'row', alignItems: 'center', gap: 4,
+                paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12,
+                backgroundColor: catColor + '20',
+              }}>
+                <MaterialIcons name={CATEGORY_META[category]?.icon || 'folder'} size={14} color={catColor} />
+                <Text style={{ fontSize: 12, fontWeight: '600', color: catColor, textTransform: 'capitalize' }}>{category}</Text>
+              </View>
+              {subfolderId && (() => {
+                const sf = subFolders.find(s => s.id === subfolderId);
+                return sf ? (
+                  <View style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 4,
+                    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12,
+                    backgroundColor: accent + '15',
+                  }}>
+                    <MaterialIcons name="folder-open" size={14} color={accent} />
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: accent }}>{sf.name}</Text>
+                  </View>
+                ) : null;
+              })()}
+              <View style={{
+                flexDirection: 'row', alignItems: 'center', gap: 4,
+                paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12,
+                backgroundColor: colors.surface,
+              }}>
+                <MaterialIcons name="access-time" size={14} color={colors.muted} />
+                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.muted }}>
+                  {id ? new Date(notes.find(n => n.id === id)?.updatedAt || Date.now()).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : 'New'}
+                </Text>
+              </View>
+            </View>
+
+            {/* Content */}
+            {content ? (
+              <View style={{
+                backgroundColor: colors.surface, borderRadius: 16,
+                borderWidth: 1, borderColor: colors.border, padding: 16,
+              }}>
+                <Text style={{
+                  fontSize,
+                  color: colors.foreground,
+                  lineHeight: fontSize * 1.6,
+                  fontWeight: fontStyle === 'bold' ? 'bold' : 'normal',
+                  fontStyle: fontStyle === 'italic' ? 'italic' : 'normal',
+                  fontFamily: fontStyle === 'monospace' ? 'monospace' : undefined,
+                }}>{content}</Text>
+              </View>
+            ) : (
+              <View style={{
+                backgroundColor: colors.surface, borderRadius: 16,
+                borderWidth: 1, borderColor: colors.border, padding: 16,
+                alignItems: 'center',
+              }}>
+                <Text style={{ fontSize: 13, color: colors.muted, fontStyle: 'italic' }}>No content</Text>
+              </View>
+            )}
+          </ScrollView>
+        ) : (
+
+        /* ═══════════════════════════════════════════════════════════════ */
+        /* ── EDIT MODE ──────────────────────────────────────────────── */
+        /* ═══════════════════════════════════════════════════════════════ */
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1, paddingBottom: 120 }}
@@ -614,9 +701,10 @@ export default function NoteEditorScreen() {
 
           </View>
         </ScrollView>
+        )}
 
-        {/* ── FLOATING AI BUTTON ──────────────────────────────── */}
-        {!showAI && (
+        {/* ── FLOATING AI BUTTON (only in edit mode) ──────────── */}
+        {viewMode === 'edit' && !showAI && (
           <View style={{
             position: 'absolute', bottom: 28, right: 20,
             alignItems: 'center',

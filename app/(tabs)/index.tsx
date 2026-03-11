@@ -4,6 +4,7 @@ import { useAppContext } from "@/lib/app-context";
 import { useRouter } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useState, useEffect } from "react";
 
 const CATEGORY_COLORS: Record<string, string> = {
   work:     '#2563EB',
@@ -37,13 +38,19 @@ export default function HomeScreen() {
     );
   }
 
+  // Live date — updates every minute
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const completedTasks = tasks.filter(t => t.completed).length;
   const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
   const pendingTasks = tasks.filter(t => !t.completed).slice(0, 3);
 
   const formatDate = (ts: number) => {
     const d = new Date(ts);
-    const now = new Date();
     const diff = now.getTime() - d.getTime();
     const days = Math.floor(diff / 86400000);
     if (days === 0) return 'Today';
@@ -51,25 +58,21 @@ export default function HomeScreen() {
     return d.toLocaleDateString();
   };
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  };
+  const liveDate = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const liveTime = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
   return (
     <ScreenContainer className="flex-1 bg-background">
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}>
         <View className="flex-1 px-5 py-6 gap-5">
 
-          {/* Greeting */}
+          {/* Date header — live synced */}
           <View className="pt-2">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Text style={{ fontSize: 22, fontWeight: '800', color: accent }}>✦ AI Diary</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <Text style={{ fontSize: 22, fontWeight: '800', color: accent }}>AI Diary</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: colors.muted }}>{liveTime}</Text>
             </View>
-            <Text className="text-2xl font-bold text-foreground">{getGreeting()} 👋</Text>
-            <Text className="text-sm text-muted mt-1">Here's what's going on today</Text>
+            <Text className="text-xl font-bold text-foreground">{liveDate}</Text>
           </View>
 
           {/* Stats Row */}
