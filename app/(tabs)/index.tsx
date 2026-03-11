@@ -30,6 +30,13 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const accent = settings.accentColor || '#7C3AED';
 
+  // Live date — updates every minute (must be before any early return)
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   if (isLoading) {
     return (
       <ScreenContainer className="flex-1 items-center justify-center">
@@ -37,13 +44,6 @@ export default function HomeScreen() {
       </ScreenContainer>
     );
   }
-
-  // Live date — updates every minute
-  const [now, setNow] = useState(new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const completedTasks = tasks.filter(t => t.completed).length;
   const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
