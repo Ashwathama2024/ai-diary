@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — AI Diary</title>
+  <meta name="description" content="Privacy Policy for AI Diary app. We don't collect your data." />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --accent: #7c3aed;
+      --accent2: #a855f7;
+      --bg: #0f0f13;
+      --bg2: #18181f;
+      --bg3: #1e1e28;
+      --text: #f1f1f5;
+      --muted: #9090a8;
+      --border: #2a2a38;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      line-height: 1.7;
+    }
+
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(15,15,19,0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      height: 60px;
+    }
+    .nav-logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; text-decoration: none; color: var(--text); }
+    .nav-logo img { width: 32px; height: 32px; border-radius: 8px; }
+    .nav-back { color: var(--muted); text-decoration: none; font-size: 0.9rem; }
+    .nav-back:hover { color: var(--text); }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 60px 24px 100px;
+    }
+
+    .page-header { margin-bottom: 48px; }
+    .page-header .label {
+      color: var(--accent2); font-size: 0.78rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em;
+      margin-bottom: 12px;
+    }
+    .page-header h1 {
+      font-size: clamp(1.8rem, 4vw, 2.6rem);
+      font-weight: 800; margin-bottom: 12px;
+    }
+    .page-header .meta {
+      color: var(--muted); font-size: 0.9rem;
+    }
+
+    .tl-dr {
+      background: rgba(34,197,94,0.08);
+      border: 1px solid rgba(34,197,94,0.25);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 48px;
+    }
+    .tl-dr h2 {
+      font-size: 1rem; font-weight: 700; color: #22c55e;
+      margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .tl-dr ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .tl-dr li { display: flex; align-items: flex-start; gap: 10px; color: #d1fae5; font-size: 0.95rem; }
+    .tl-dr li::before { content: "✓"; color: #22c55e; font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+
+    .policy-section { margin-bottom: 44px; }
+    .policy-section h2 {
+      font-size: 1.2rem; font-weight: 700;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .policy-section h2 .num {
+      background: rgba(124,58,237,0.2);
+      color: var(--accent2);
+      font-size: 0.75rem;
+      padding: 2px 9px; border-radius: 999px;
+      font-weight: 700;
+    }
+    .policy-section p { color: var(--muted); margin-bottom: 12px; font-size: 0.95rem; }
+    .policy-section ul { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .policy-section li { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); font-size: 0.95rem; }
+    .policy-section li::before { content: "→"; color: var(--accent2); flex-shrink: 0; margin-top: 1px; }
+    .policy-section strong { color: var(--text); }
+
+    .highlight-box {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin: 16px 0;
+      color: var(--muted);
+      font-size: 0.93rem;
+    }
+
+    .contact-box {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      text-align: center;
+    }
+    .contact-box h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 8px; }
+    .contact-box p { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    .contact-box a {
+      display: inline-block;
+      background: var(--accent);
+      color: #fff; text-decoration: none;
+      padding: 10px 24px; border-radius: 8px;
+      font-weight: 600; font-size: 0.9rem;
+      transition: background 0.2s;
+    }
+    .contact-box a:hover { background: var(--accent2); }
+
+    footer {
+      background: var(--bg2);
+      border-top: 1px solid var(--border);
+      padding: 32px 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    footer a { color: var(--accent2); text-decoration: none; }
+    .footer-links { display: flex; gap: 24px; justify-content: center; margin-bottom: 12px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="index.html">
+    <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663046146257/CaJpvCRbpVkErt7cQPyLjT/icon-JfRfV9LmtXHhWRv2FvkNPt.png" alt="AI Diary" />
+    AI Diary
+  </a>
+  <a class="nav-back" href="index.html">← Back to Home</a>
+</nav>
+
+<div class="container">
+
+  <div class="page-header">
+    <div class="label">Legal</div>
+    <h1>Privacy Policy</h1>
+    <div class="meta">Effective date: March 28, 2026 &nbsp;·&nbsp; Last updated: March 28, 2026</div>
+  </div>
+
+  <!-- TL;DR -->
+  <div class="tl-dr">
+    <h2>TL;DR — The short version</h2>
+    <ul>
+      <li>We do not collect, store, or sell any of your personal data.</li>
+      <li>All your notes and tasks are stored locally on your device only.</li>
+      <li>No account or sign-up is required to use the app.</li>
+      <li>AI features use OpenAI's API with your own API key — we never see your key or your data.</li>
+      <li>No ads, no analytics, no third-party tracking.</li>
+    </ul>
+  </div>
+
+  <!-- 1 -->
+  <div class="policy-section">
+    <h2><span class="num">1</span> Who We Are</h2>
+    <p>AI Diary is an open-source personal notes and task management application developed by Abhishek Singh (<a href="https://github.com/Ashwathama2024" style="color:var(--accent2)">Ashwathama2024</a>). This Privacy Policy explains how the AI Diary mobile application ("the App") handles your information.</p>
+    <p>For questions about this policy, contact us via GitHub: <strong>github.com/Ashwathama2024/ai-diary</strong></p>
+  </div>
+
+  <!-- 2 -->
+  <div class="policy-section">
+    <h2><span class="num">2</span> Information We Do NOT Collect</h2>
+    <p>We want to be completely clear: <strong>AI Diary does not collect any personal information from you.</strong> Specifically, we do not collect:</p>
+    <ul>
+      <li>Your name, email address, phone number, or any identity information</li>
+      <li>Your notes, diary entries, or task content</li>
+      <li>Device identifiers or advertising IDs</li>
+      <li>Usage data, analytics, or behavioral tracking</li>
+      <li>Location data</li>
+      <li>Contact lists or any other phone data</li>
+    </ul>
+  </div>
+
+  <!-- 3 -->
+  <div class="policy-section">
+    <h2><span class="num">3</span> Data Storage — On Your Device Only</h2>
+    <p>All data you create in AI Diary — including notes, tasks, subtasks, categories, and app settings — is stored <strong>exclusively on your device</strong> using local storage (AsyncStorage).</p>
+    <ul>
+      <li>Your data never leaves your device unless you explicitly use AI features</li>
+      <li>We do not operate any servers that store your notes or tasks</li>
+      <li>Uninstalling the app will permanently delete all your data from the device</li>
+      <li>No cloud backup is performed by the app</li>
+    </ul>
+    <div class="highlight-box">
+      Your diary is yours. It lives on your phone, not on our servers — because we don't have any servers storing your data.
+    </div>
+  </div>
+
+  <!-- 4 -->
+  <div class="policy-section">
+    <h2><span class="num">4</span> AI Features and OpenAI</h2>
+    <p>AI Diary includes optional AI features powered by <strong>OpenAI's API</strong>. These features are entirely opt-in and require you to provide your own OpenAI API key.</p>
+
+    <p><strong>How it works:</strong></p>
+    <ul>
+      <li>You obtain your own API key directly from OpenAI (platform.openai.com)</li>
+      <li>Your API key is stored <strong>only on your device</strong> — we never see it or transmit it to our servers</li>
+      <li>When you use an AI feature (e.g., "Summarize my notes"), relevant content from your notes or tasks is sent <strong>directly from your device to OpenAI's API</strong></li>
+      <li>Only the content you actively request AI assistance with is sent — not your entire diary</li>
+      <li>We do not intercept, log, or store any of this communication</li>
+    </ul>
+
+    <div class="highlight-box">
+      <strong>OpenAI's Privacy Policy</strong> governs how OpenAI handles data sent to their API. We strongly recommend reviewing it at <a href="https://openai.com/privacy" style="color:var(--accent2)" target="_blank">openai.com/privacy</a>. You can disable AI features at any time by not entering an API key, or by clearing the key in Settings.
+    </div>
+
+    <p>AI features are completely optional. The core app — notes, tasks, organization — works fully offline with zero internet connection.</p>
+  </div>
+
+  <!-- 5 -->
+  <div class="policy-section">
+    <h2><span class="num">5</span> Permissions</h2>
+    <p>AI Diary requests only the minimum permissions required to function. The app does not request access to your contacts, camera, microphone, location, or any sensitive device resources beyond what is necessary for standard app operation (storage access for saving data locally).</p>
+  </div>
+
+  <!-- 6 -->
+  <div class="policy-section">
+    <h2><span class="num">6</span> Third-Party Services</h2>
+    <p>The app does not integrate any advertising networks, analytics SDKs, or third-party tracking services. The only external service used is <strong>OpenAI's API</strong>, and only when you opt in by providing your API key (see Section 4).</p>
+  </div>
+
+  <!-- 7 -->
+  <div class="policy-section">
+    <h2><span class="num">7</span> Children's Privacy</h2>
+    <p>AI Diary does not knowingly collect any information from children under 13 years of age. Since the app collects no personal data whatsoever, there is no risk of collecting children's data through normal app use.</p>
+  </div>
+
+  <!-- 8 -->
+  <div class="policy-section">
+    <h2><span class="num">8</span> Security</h2>
+    <p>Since all data is stored locally on your device, the security of your data depends on your device's security (screen lock, encryption, etc.). We recommend keeping your device secured. If your device is lost or stolen, your diary data may be accessible to whoever has access to the device.</p>
+  </div>
+
+  <!-- 9 -->
+  <div class="policy-section">
+    <h2><span class="num">9</span> Changes to This Policy</h2>
+    <p>If we make changes to this Privacy Policy, we will update the "Last updated" date at the top of this page and publish the updated policy here. Continued use of the app after any changes constitutes your acceptance of the revised policy.</p>
+  </div>
+
+  <!-- 10 -->
+  <div class="policy-section">
+    <h2><span class="num">10</span> Your Rights</h2>
+    <p>Since AI Diary does not collect or store any personal data on external servers, there is no personal data held by us for you to request access to, correct, or delete. To delete all your app data, simply uninstall the app from your device.</p>
+  </div>
+
+  <!-- Contact -->
+  <div class="contact-box">
+    <h3>Questions about this policy?</h3>
+    <p>Open an issue or discussion on GitHub — we're happy to answer any privacy-related questions.</p>
+    <a href="https://github.com/Ashwathama2024/ai-diary/issues" target="_blank">Contact via GitHub →</a>
+  </div>
+
+</div>
+
+<footer>
+  <div class="footer-links">
+    <a href="index.html">Home</a>
+    <a href="privacy-policy.html">Privacy Policy</a>
+    <a href="https://github.com/Ashwathama2024/ai-diary" target="_blank">GitHub</a>
+  </div>
+  <p>© 2026 AI Diary · MIT License</p>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Diary — Your Personal Diary That Thinks With You</title>
+  <meta name="description" content="AI Diary is a private, offline-first notes and tasks app with a built-in AI assistant that knows what you wrote yesterday." />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --accent: #7c3aed;
+      --accent2: #a855f7;
+      --bg: #0f0f13;
+      --bg2: #18181f;
+      --bg3: #1e1e28;
+      --text: #f1f1f5;
+      --muted: #9090a8;
+      --border: #2a2a38;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      line-height: 1.6;
+    }
+
+    /* NAV */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(15,15,19,0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      height: 60px;
+    }
+    .nav-logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
+    .nav-logo img { width: 32px; height: 32px; border-radius: 8px; }
+    .nav-links { display: flex; gap: 24px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+
+    /* HERO */
+    .hero {
+      text-align: center;
+      padding: 100px 24px 80px;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    .hero-icon {
+      width: 96px; height: 96px; border-radius: 22px;
+      margin: 0 auto 28px;
+      box-shadow: 0 0 48px rgba(124,58,237,0.4);
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(124,58,237,0.15);
+      border: 1px solid rgba(124,58,237,0.35);
+      color: var(--accent2);
+      font-size: 0.78rem; font-weight: 600;
+      padding: 4px 14px; border-radius: 999px;
+      margin-bottom: 20px; letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .hero h1 {
+      font-size: clamp(2.2rem, 5vw, 3.6rem);
+      font-weight: 800;
+      line-height: 1.15;
+      background: linear-gradient(135deg, #fff 0%, var(--accent2) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 20px;
+    }
+    .hero p {
+      font-size: 1.15rem; color: var(--muted);
+      max-width: 560px; margin: 0 auto 36px;
+    }
+    .hero-btns { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff; font-weight: 600;
+      padding: 13px 28px; border-radius: 10px;
+      text-decoration: none; font-size: 0.95rem;
+      transition: background 0.2s, transform 0.15s;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-primary:hover { background: var(--accent2); transform: translateY(-1px); }
+    .btn-secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text); font-weight: 600;
+      padding: 13px 28px; border-radius: 10px;
+      text-decoration: none; font-size: 0.95rem;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .btn-secondary:hover { border-color: var(--accent2); transform: translateY(-1px); }
+
+    /* FEATURES */
+    section { padding: 80px 24px; max-width: 1100px; margin: 0 auto; }
+    .section-label {
+      text-align: center; color: var(--accent2);
+      font-size: 0.78rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.1em;
+      margin-bottom: 14px;
+    }
+    .section-title {
+      text-align: center; font-size: clamp(1.8rem, 3vw, 2.5rem);
+      font-weight: 800; margin-bottom: 12px;
+    }
+    .section-sub {
+      text-align: center; color: var(--muted);
+      max-width: 520px; margin: 0 auto 52px;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    .feature-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .feature-card:hover { border-color: var(--accent); transform: translateY(-3px); }
+    .feature-icon {
+      width: 44px; height: 44px;
+      background: rgba(124,58,237,0.15);
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.4rem; margin-bottom: 16px;
+    }
+    .feature-card h3 { font-size: 1.05rem; font-weight: 700; margin-bottom: 8px; }
+    .feature-card p { color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+
+    /* PRIVACY STRIP */
+    .privacy-strip {
+      background: var(--bg2);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 60px 24px;
+      text-align: center;
+    }
+    .privacy-strip h2 { font-size: 1.6rem; font-weight: 800; margin-bottom: 12px; }
+    .privacy-strip p { color: var(--muted); max-width: 500px; margin: 0 auto 24px; }
+    .privacy-pills { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .pill {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 16px;
+      font-size: 0.85rem; color: var(--muted);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .pill span.dot { color: #22c55e; font-size: 1.1em; }
+
+    /* TECH */
+    .tech-row {
+      display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+      margin-top: 32px;
+    }
+    .tech-badge {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 16px;
+      font-size: 0.85rem; font-weight: 600; color: var(--muted);
+    }
+
+    /* FOOTER */
+    footer {
+      background: var(--bg2);
+      border-top: 1px solid var(--border);
+      padding: 40px 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    footer a { color: var(--accent2); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    .footer-links { display: flex; gap: 24px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap; }
+
+    @media (max-width: 600px) {
+      .nav-links { display: none; }
+      .hero { padding: 60px 20px 60px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663046146257/CaJpvCRbpVkErt7cQPyLjT/icon-JfRfV9LmtXHhWRv2FvkNPt.png" alt="AI Diary" />
+    AI Diary
+  </div>
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#privacy">Privacy</a>
+    <a href="privacy-policy.html">Privacy Policy</a>
+    <a href="https://github.com/Ashwathama2024/ai-diary" target="_blank">GitHub</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="badge">Now on Indus App Store</div>
+  <img class="hero-icon" src="https://d2xsxph8kpxj0f.cloudfront.net/310519663046146257/CaJpvCRbpVkErt7cQPyLjT/icon-JfRfV9LmtXHhWRv2FvkNPt.png" alt="AI Diary Icon" />
+  <h1>Your diary that<br/>thinks with you</h1>
+  <p>Notes. Tasks. Subtasks. An AI assistant that knows what you wrote yesterday — all stored privately on your device.</p>
+  <div class="hero-btns">
+    <a class="btn-primary" href="https://github.com/Ashwathama2024/ai-diary/releases" target="_blank">
+      ⬇ Download APK
+    </a>
+    <a class="btn-secondary" href="https://github.com/Ashwathama2024/ai-diary" target="_blank">
+      View Source
+    </a>
+  </div>
+</div>
+
+<!-- FEATURES -->
+<section id="features">
+  <div class="section-label">What it does</div>
+  <h2 class="section-title">Everything in one place</h2>
+  <p class="section-sub">Write, organize, and think — with an AI that actually reads your notes, not just the internet.</p>
+
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon">📝</div>
+      <h3>Rich Notes</h3>
+      <p>Write notes with custom fonts, colors, and text styles. Organize by 8 categories with subfolders. Search and filter instantly.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">✅</div>
+      <h3>Smart Tasks</h3>
+      <p>Create tasks with priority levels and due dates. Break them into subtasks. Get a morning briefing with today's plan and overdue items.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🤖</div>
+      <h3>AI That Knows You</h3>
+      <p>The AI reads your actual notes and tasks — not just the internet. Ask "What's my plan for today?" and get a real, personalized answer.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">✨</div>
+      <h3>AI Inside Editors</h3>
+      <p>One tap rewrites, expands, or summarizes any note. For tasks, AI suggests subtasks, priority, and time estimates automatically.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🎨</div>
+      <h3>Fully Customizable</h3>
+      <p>8 accent colors, 4 font families, light/dark/auto theme, font size slider, and per-note styling. Make it yours.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📴</div>
+      <h3>Offline First</h3>
+      <p>All your notes and tasks live on your device. No account needed. Internet is only used for AI features — nothing else.</p>
+    </div>
+  </div>
+</section>
+
+<!-- PRIVACY STRIP -->
+<div class="privacy-strip" id="privacy">
+  <h2>🔒 Your data stays yours</h2>
+  <p>AI Diary is built with privacy at its core. No accounts, no cloud sync, no tracking.</p>
+  <div class="privacy-pills">
+    <div class="pill"><span class="dot">●</span> No account required</div>
+    <div class="pill"><span class="dot">●</span> No data collection</div>
+    <div class="pill"><span class="dot">●</span> No ads, no tracking</div>
+    <div class="pill"><span class="dot">●</span> Stored on-device only</div>
+    <div class="pill"><span class="dot">●</span> Your OpenAI key — your control</div>
+    <div class="pill"><span class="dot">●</span> Open source</div>
+  </div>
+  <br/>
+  <a class="btn-secondary" href="privacy-policy.html">Read Full Privacy Policy →</a>
+</div>
+
+<!-- TECH STACK -->
+<section>
+  <div class="section-label">Built with</div>
+  <h2 class="section-title">Modern tech stack</h2>
+  <p class="section-sub">Open source, type-safe, and built to last.</p>
+  <div class="tech-row">
+    <div class="tech-badge">React Native 0.81</div>
+    <div class="tech-badge">Expo SDK 54</div>
+    <div class="tech-badge">TypeScript</div>
+    <div class="tech-badge">NativeWind</div>
+    <div class="tech-badge">AsyncStorage</div>
+    <div class="tech-badge">OpenAI API</div>
+    <div class="tech-badge">tRPC</div>
+    <div class="tech-badge">Drizzle ORM</div>
+    <div class="tech-badge">MIT License</div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-links">
+    <a href="index.html">Home</a>
+    <a href="privacy-policy.html">Privacy Policy</a>
+    <a href="https://github.com/Ashwathama2024/ai-diary" target="_blank">GitHub</a>
+  </div>
+  <p>© 2026 AI Diary · Built by <a href="https://github.com/Ashwathama2024" target="_blank">Ashwathama2024</a> · MIT License</p>
+</footer>
+
+</body>
+</html>
