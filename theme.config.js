@@ -1,37 +1,41 @@
 /** @type {const} */
+// Lumi — OLED black + single yellow accent identity.
+// Dark-only: light and dark swatches resolve to the SAME values so any residual
+// light-mode code path still renders the intended look.
 const themeColors = {
-  // 💜 Warm violet as primary — AI diary feel
-  primary: { light: '#7C3AED', dark: '#A78BFA' },
+  // ⚡ Signature yellow — the one accent
+  primary: { light: '#FACC15', dark: '#FACC15' },
 
-  // 🌸 Light mode: warm cream white; Dark mode: deep cozy navy
-  background: { light: '#FDFBFF', dark: '#12101A' },
+  // True black background (OLED) — deep, power-efficient, high contrast
+  background: { light: '#000000', dark: '#000000' },
 
-  // Surface slightly tinted lavender in light, dark slate in dark
-  surface: { light: '#F3EEFF', dark: '#1E1A2E' },
+  // Elevated surface for cards / pills
+  surface: { light: '#161616', dark: '#161616' },
 
-  // Rich readable text
-  foreground: { light: '#1A1035', dark: '#EDE9FF' },
+  // Primary text: pure white
+  foreground: { light: '#FFFFFF', dark: '#FFFFFF' },
 
-  // Soft muted purple-gray
-  muted: { light: '#7B6FA0', dark: '#9D93C4' },
+  // Muted grey for secondary text
+  muted: { light: '#8A8A8A', dark: '#8A8A8A' },
 
-  // Soft lavender borders
-  border: { light: '#E4DAFF', dark: '#2E2848' },
+  // Subtle borders that read on black
+  border: { light: '#242424', dark: '#242424' },
 
-  // Status colors — vivid and clear
-  success: { light: '#059669', dark: '#34D399' },
-  warning: { light: '#D97706', dark: '#FBBF24' },
-  error:   { light: '#DC2626', dark: '#F87171' },
+  // Status colors — kept semantic, low-saturation to sit beside the yellow
+  success: { light: '#34D399', dark: '#34D399' },
+  warning: { light: '#FBBF24', dark: '#FBBF24' },
+  error:   { light: '#F87171', dark: '#F87171' },
 
-  // 🎨 Category colors — vibrant, high-contrast, joyful
-  categoryWork:     { light: '#2563EB', dark: '#60A5FA' },  // Blue
-  categoryPersonal: { light: '#DB2777', dark: '#F472B6' },  // Pink
-  categoryIdeas:    { light: '#D97706', dark: '#FBBF24' },  // Amber
-  categoryHealth:   { light: '#059669', dark: '#34D399' },  // Emerald
-  categoryFinance:  { light: '#7C3AED', dark: '#A78BFA' },  // Violet
-  categoryLearning: { light: '#EA580C', dark: '#FB923C' },  // Orange
-  categoryCreative: { light: '#0891B2', dark: '#22D3EE' },  // Cyan
-  categoryArchive:  { light: '#6B7280', dark: '#9CA3AF' },  // Gray
+  // 🩶 Category colors — monochrome greyscale ramp (distinguished by icon, not hue).
+  // Yellow is reserved by screens for the active/selected state only.
+  categoryWork:     { light: '#E4E4E7', dark: '#E4E4E7' },
+  categoryPersonal: { light: '#D4D4D8', dark: '#D4D4D8' },
+  categoryIdeas:    { light: '#A1A1AA', dark: '#A1A1AA' },
+  categoryHealth:   { light: '#C4C4CC', dark: '#C4C4CC' },
+  categoryFinance:  { light: '#B4B4BC', dark: '#B4B4BC' },
+  categoryLearning: { light: '#9CA3AF', dark: '#9CA3AF' },
+  categoryCreative: { light: '#CDCDD2', dark: '#CDCDD2' },
+  categoryArchive:  { light: '#71717A', dark: '#71717A' },
 };
 
 module.exports = { themeColors };

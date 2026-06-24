@@ -1,5 +1,5 @@
 import { Note, Task, SubFolder, CategoryType } from '@/types';
-import { safeParseJSON } from './openai-service';
+import { safeParseJSON, getAIModel } from './openai-service';
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
 
@@ -199,6 +199,7 @@ export async function sendChatMessage(
   tasks: Task[],
   subFolders: SubFolder[],
   apiKey: string,
+  lensHint?: string,
 ): Promise<ChatAction> {
   if (!apiKey) throw new Error('OpenAI API key not configured. Add it in Settings.');
 
@@ -207,7 +208,7 @@ export async function sendChatMessage(
 
   // Build conversation messages
   const messages: Array<{ role: string; content: string }> = [
-    { role: 'system', content: SYSTEM_PROMPT + '\n\n' + context },
+    { role: 'system', content: SYSTEM_PROMPT + (lensHint ? '\n\n' + lensHint : '') + '\n\n' + context },
   ];
 
   // Include last 6 messages for conversation context
@@ -225,7 +226,7 @@ export async function sendChatMessage(
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'gpt-5-nano-2025-08-07',
+        model: getAIModel(),
         messages,
         max_completion_tokens: 4096,
         response_format: { type: 'json_object' },

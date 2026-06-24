@@ -5,35 +5,19 @@ import {
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
-import { useState, useEffect, useRef } from "react";
-import { Note, CategoryType, SubFolder } from "@/types";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Note, CategoryType, SubFolder, Attachment } from "@/types";
 import * as Haptics from "expo-haptics";
 import { executeNoteCommand, NoteCommandAction } from "@/lib/openai-service";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-
-const CATEGORY_COLORS: Record<string, string> = {
-  work: '#3B82F6',
-  personal: '#EC4899',
-  ideas: '#F59E0B',
-  health: '#10B981',
-  finance: '#8B5CF6',
-  learning: '#F97316',
-  creative: '#06B6D4',
-  archive: '#6B7280',
-};
-
-const CATEGORY_META: Record<string, { emoji: string; icon: keyof typeof MaterialIcons.glyphMap }> = {
-  work:     { emoji: '💼', icon: 'work' },
-  personal: { emoji: '👤', icon: 'person' },
-  ideas:    { emoji: '💡', icon: 'lightbulb' },
-  health:   { emoji: '❤️', icon: 'favorite' },
-  finance:  { emoji: '💰', icon: 'account-balance-wallet' },
-  learning: { emoji: '📚', icon: 'school' },
-  creative: { emoji: '🎨', icon: 'palette' },
-  archive:  { emoji: '📦', icon: 'inventory-2' },
-};
+import { CATEGORY_COLORS, CATEGORY_META, contrastText } from "@/lib/category-colors";
+import { AttachmentChip } from "@/components/attachment-chip";
+import { pickAttachment } from "@/lib/attachments";
+import { RemindToggle } from "@/components/remind-toggle";
+import { RichText } from "@/components/rich-text";
+import { relatedNotes } from "@/lib/connections";
 
 const QUICK_COMMANDS = [
   { label: 'Enhance', icon: 'auto-fix-high' as const, cmd: 'enhance and improve this note' },
@@ -52,11 +36,15 @@ export default function NoteEditorScreen() {
   const { notes, addNote, updateNote, addTask, settings, subFolders } = useAppContext();
   const colors = useColors();
   const accent = settings.accentColor || colors.primary;
+  const onAccent = contrastText(accent);
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<CategoryType>('personal');
   const [subfolderId, setSubfolderId] = useState<string | undefined>(undefined);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [remind, setRemind] = useState(false);
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [fontStyle, setFontStyle] = useState<'regular' | 'bold' | 'italic' | 'monospace'>('regular');
   const [fontSize, setFontSize] = useState(settings.defaultFontSize || 16);
 
@@ -83,32 +71,56 @@ export default function NoteEditorScreen() {
     return () => pulse.stop();
   }, [settings.openaiApiKey]);
 
-  useEffect(() => {
-    if (id) {
-      const note = notes.find(n => n.id === id);
-      if (note) {
-        setTitle(note.title);
-        setContent(note.content);
-        setCategory(note.category);
-        setSubfolderId(note.subfolderId);
-        setFontStyle(note.fontStyle);
-        setFontSize(note.fontSize);
-        setViewMode('view');
+  // Reset on every focus so opening "New note" is always blank (never the last edited).
+  useFocusEffect(
+    useCallback(() => {
+      if (id) {
+        const note = notes.find(n => n.id === id);
+        if (note) {
+          setTitle(note.title);
+          setContent(note.content);
+          setCategory(note.category);
+          setSubfolderId(note.subfolderId);
+          setAttachments(note.attachments ?? []);
+          setRemind(note.remind ?? false);
+          setFontStyle(note.fontStyle);
+          setFontSize(note.fontSize);
+          setViewMode('view');
+        }
+      } else {
+        // Reset all fields for a brand-new note
+        setTitle('');
+        setContent('');
+        setCategory('personal');
+        setSubfolderId(undefined);
+        setAttachments([]);
+        setRemind(false);
+        setFontStyle('regular');
+        setFontSize(settings.defaultFontSize || 16);
+        setShowAI(false);
+        setAiResult(null);
+        setAiCommand('');
+        setViewMode('edit');
       }
-    } else {
-      // Reset all fields for a brand-new note
-      setTitle('');
-      setContent('');
-      setCategory('personal');
-      setSubfolderId(undefined);
-      setFontStyle('regular');
-      setFontSize(settings.defaultFontSize || 16);
-      setShowAI(false);
-      setAiResult(null);
-      setAiCommand('');
-      setViewMode('edit');
+    }, [id]),
+  );
+
+  // Cold deep-link safety: if data loads AFTER focus (e.g. notification tap on a
+  // cold start), hydrate the note once it appears. View mode only — never clobbers edits.
+  useEffect(() => {
+    if (!id || viewMode !== 'view') return;
+    const note = notes.find(n => n.id === id);
+    if (note) {
+      setTitle(note.title);
+      setContent(note.content);
+      setCategory(note.category);
+      setSubfolderId(note.subfolderId);
+      setAttachments(note.attachments ?? []);
+      setRemind(note.remind ?? false);
+      setFontStyle(note.fontStyle);
+      setFontSize(note.fontSize);
     }
-  }, [id]);
+  }, [id, notes, viewMode]);
 
   const handleSave = async () => {
     if (!title.trim()) {
@@ -121,6 +133,8 @@ export default function NoteEditorScreen() {
       content,
       category,
       subfolderId,
+      attachments,
+      remind,
       textColor: '#11181C',
       backgroundColor: '#FFFFFF',
       fontStyle,
@@ -136,6 +150,30 @@ export default function NoteEditorScreen() {
     } catch {
       Alert.alert('Error', 'Failed to save note');
     }
+  };
+
+  // Pin/unpin to the Reminders board. Persists immediately for an existing note.
+  const toggleRemind = () => {
+    const next = !remind;
+    setRemind(next);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (id) {
+      const existing = notes.find(n => n.id === id);
+      if (existing) updateNote({ ...existing, remind: next, updatedAt: Date.now() });
+    }
+  };
+
+  // Wrap the current text selection in markdown markers (so only the selected
+  // text becomes bold/italic, not the whole note).
+  const wrapSelection = (marker: string) => {
+    const s = Math.min(selection.start, selection.end);
+    const e = Math.max(selection.start, selection.end);
+    if (s === e) {
+      setContent(content.slice(0, s) + marker + marker + content.slice(s));
+    } else {
+      setContent(content.slice(0, s) + marker + content.slice(s, e) + marker + content.slice(e));
+    }
+    Haptics.selectionAsync().catch(() => {});
   };
 
   const runAiCommand = async (cmd: string) => {
@@ -191,10 +229,28 @@ export default function NoteEditorScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
+  const handleAddAttachment = async () => {
+    try {
+      const att = await pickAttachment();
+      if (att) {
+        setAttachments(prev => [...prev, att]);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not add that file.');
+    }
+  };
+
+  const handleRemoveAttachment = (att: Attachment) => {
+    setAttachments(prev => prev.filter(a => a.id !== att.id));
+  };
+
   const catColor = CATEGORY_COLORS[category];
+  const currentNote = id ? notes.find(n => n.id === id) : undefined;
+  const related = currentNote ? relatedNotes(currentNote, notes, 3) : [];
 
   return (
-    <ScreenContainer style={{ flex: 1, backgroundColor: colors.background }}>
+    <ScreenContainer style={{ flex: 1 }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -227,34 +283,37 @@ export default function NoteEditorScreen() {
             </Text>
           </View>
 
-          {/* Edit / Save */}
-          {viewMode === 'view' ? (
-            <TouchableOpacity
-              onPress={() => setViewMode('edit')}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: 6,
-                paddingHorizontal: 16, paddingVertical: 10,
-                borderRadius: 20, backgroundColor: accent,
-              }}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons name="edit" size={16} color="#fff" />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Edit</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              onPress={handleSave}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: 6,
-                paddingHorizontal: 16, paddingVertical: 10,
-                borderRadius: 20, backgroundColor: accent,
-              }}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons name="check" size={16} color="#fff" />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Save</Text>
-            </TouchableOpacity>
-          )}
+          {/* Remind + Edit / Save */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <RemindToggle active={remind} accent={accent} onToggle={toggleRemind} />
+            {viewMode === 'view' ? (
+              <TouchableOpacity
+                onPress={() => setViewMode('edit')}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  paddingHorizontal: 16, paddingVertical: 10,
+                  borderRadius: 20, backgroundColor: accent,
+                }}
+                activeOpacity={0.8}
+              >
+                <MaterialIcons name="edit" size={16} color={onAccent} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: onAccent }}>Edit</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                onPress={handleSave}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  paddingHorizontal: 16, paddingVertical: 10,
+                  borderRadius: 20, backgroundColor: accent,
+                }}
+                activeOpacity={0.8}
+              >
+                <MaterialIcons name="check" size={16} color={onAccent} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: onAccent }}>Save</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         {/* ═══════════════════════════════════════════════════════════════ */}
@@ -306,14 +365,12 @@ export default function NoteEditorScreen() {
                 backgroundColor: colors.surface, borderRadius: 16,
                 borderWidth: 1, borderColor: colors.border, padding: 16,
               }}>
-                <Text style={{
+                <RichText text={content} style={{
                   fontSize,
                   color: colors.foreground,
                   lineHeight: fontSize * 1.6,
-                  fontWeight: fontStyle === 'bold' ? 'bold' : 'normal',
-                  fontStyle: fontStyle === 'italic' ? 'italic' : 'normal',
                   fontFamily: fontStyle === 'monospace' ? 'monospace' : undefined,
-                }}>{content}</Text>
+                }} />
               </View>
             ) : (
               <View style={{
@@ -322,6 +379,39 @@ export default function NoteEditorScreen() {
                 alignItems: 'center',
               }}>
                 <Text style={{ fontSize: 13, color: colors.muted, fontStyle: 'italic' }}>No content</Text>
+              </View>
+            )}
+
+            {/* Attachments */}
+            {attachments.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.foreground }}>
+                  Attachments ({attachments.length})
+                </Text>
+                {attachments.map(att => (
+                  <AttachmentChip key={att.id} attachment={att} />
+                ))}
+              </View>
+            )}
+
+            {/* Smart connections — related notes by shared keywords */}
+            {related.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <MaterialIcons name="hub" size={14} color={accent} />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: colors.foreground }}>Related notes</Text>
+                </View>
+                {related.map(({ note: rn }) => (
+                  <TouchableOpacity
+                    key={rn.id}
+                    onPress={() => router.push({ pathname: '/(tabs)/note-editor', params: { id: rn.id } })}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
+                  >
+                    <MaterialIcons name={CATEGORY_META[rn.category]?.icon || 'folder'} size={16} color={CATEGORY_COLORS[rn.category] || accent} />
+                    <Text style={{ flex: 1, fontSize: 13, color: colors.foreground }} numberOfLines={1}>{rn.title || 'Untitled'}</Text>
+                    <MaterialIcons name="chevron-right" size={16} color={colors.muted} />
+                  </TouchableOpacity>
+                ))}
               </View>
             )}
           </ScrollView>
@@ -358,26 +448,25 @@ export default function NoteEditorScreen() {
               backgroundColor: colors.surface,
               borderRadius: 12,
             }}>
-              {/* Bold */}
+              {/* Bold — wraps the selected text */}
               <TouchableOpacity
-                onPress={() => setFontStyle(fontStyle === 'bold' ? 'regular' : 'bold')}
-                style={{
-                  width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: fontStyle === 'bold' ? accent + '20' : 'transparent',
-                }}
+                onPress={() => wrapSelection('**')}
+                accessibilityLabel="Bold selected text"
+                style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
               >
-                <MaterialIcons name="format-bold" size={20} color={fontStyle === 'bold' ? accent : colors.muted} />
+                <MaterialIcons name="format-bold" size={20} color={colors.foreground} />
               </TouchableOpacity>
-              {/* Italic */}
+              {/* Italic — wraps the selected text */}
               <TouchableOpacity
-                onPress={() => setFontStyle(fontStyle === 'italic' ? 'regular' : 'italic')}
-                style={{
-                  width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: fontStyle === 'italic' ? accent + '20' : 'transparent',
-                }}
+                onPress={() => wrapSelection('*')}
+                accessibilityLabel="Italicize selected text"
+                style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
               >
-                <MaterialIcons name="format-italic" size={20} color={fontStyle === 'italic' ? accent : colors.muted} />
+                <MaterialIcons name="format-italic" size={20} color={colors.foreground} />
               </TouchableOpacity>
+
+              {/* Hint */}
+              <Text style={{ fontSize: 10, color: colors.muted, marginLeft: 2 }}>select text →</Text>
 
               {/* Divider */}
               <View style={{ width: 1, height: 24, backgroundColor: colors.border, marginHorizontal: 4 }} />
@@ -409,6 +498,7 @@ export default function NoteEditorScreen() {
               placeholderTextColor={colors.muted}
               value={content}
               onChangeText={setContent}
+              onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
               multiline
               textAlignVertical="top"
               style={{
@@ -421,6 +511,32 @@ export default function NoteEditorScreen() {
                 fontFamily: fontStyle === 'monospace' ? 'monospace' : undefined,
               }}
             />
+
+            {/* ── Attachments ─────────────────────────────────── */}
+            <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.foreground }}>Attachments</Text>
+                <TouchableOpacity
+                  onPress={handleAddAttachment}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', gap: 4,
+                    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12,
+                    backgroundColor: accent + '15', borderWidth: 1, borderColor: accent + '40',
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <MaterialIcons name="attach-file" size={16} color={accent} />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: accent }}>Add PDF / DOCX</Text>
+                </TouchableOpacity>
+              </View>
+              {attachments.length === 0 ? (
+                <Text style={{ fontSize: 12, color: colors.muted }}>No files attached yet.</Text>
+              ) : (
+                attachments.map(att => (
+                  <AttachmentChip key={att.id} attachment={att} onRemove={handleRemoveAttachment} />
+                ))
+              )}
+            </View>
 
             {/* ── AI Panel (when open) ────────────────────────── */}
             {showAI && (
@@ -435,17 +551,17 @@ export default function NoteEditorScreen() {
                   flexDirection: 'row', alignItems: 'center', gap: 8,
                   padding: 14, backgroundColor: accent,
                 }}>
-                  <MaterialIcons name="auto-awesome" size={18} color="#fff" />
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff', flex: 1 }}>
+                  <MaterialIcons name="auto-awesome" size={18} color={onAccent} />
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: onAccent, flex: 1 }}>
                     AI Assistant
                   </Text>
                   {!settings.openaiApiKey ? (
                     <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.25)' }}>
-                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#fff' }}>⚠ Add key in Settings</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: onAccent }}>⚠ Add key in Settings</Text>
                     </View>
                   ) : (
                     <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.25)' }}>
-                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#fff' }}>● Active</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: onAccent }}>● Active</Text>
                     </View>
                   )}
                   <TouchableOpacity onPress={() => { setShowAI(false); setAiResult(null); }}>
@@ -511,8 +627,8 @@ export default function NoteEditorScreen() {
                       activeOpacity={0.8}
                     >
                       {aiLoading
-                        ? <ActivityIndicator size="small" color="#fff" />
-                        : <MaterialIcons name="send" size={18} color="#fff" />
+                        ? <ActivityIndicator size="small" color={onAccent} />
+                        : <MaterialIcons name="send" size={18} color={onAccent} />
                       }
                     </TouchableOpacity>
                   </View>
@@ -579,8 +695,8 @@ export default function NoteEditorScreen() {
                               backgroundColor: accent,
                             }}
                           >
-                            <MaterialIcons name="check" size={16} color="#fff" />
-                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Apply</Text>
+                            <MaterialIcons name="check" size={16} color={onAccent} />
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: onAccent }}>Apply</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             onPress={() => setAiResult(null)}
@@ -727,7 +843,7 @@ export default function NoteEditorScreen() {
                 }}
                 activeOpacity={0.85}
               >
-                <MaterialIcons name="auto-awesome" size={28} color="#fff" />
+                <MaterialIcons name="auto-awesome" size={28} color={onAccent} />
               </TouchableOpacity>
             </Animated.View>
             <Text style={{ fontSize: 10, fontWeight: '700', color: accent, marginTop: 4, letterSpacing: 0.5 }}>

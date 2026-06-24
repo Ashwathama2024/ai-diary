@@ -1,5 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Note, Task, Category, SubFolder, AppSettings } from '@/types';
+import { Platform } from 'react-native';
+import { setAIModel } from './openai-service';
+import { cancelTaskNotification, scheduleTaskNotification, scheduleResurfaceDigest, cancelResurfaceDigest } from './notifications';
+import { deleteAttachmentFiles } from './attachments';
 import {
   getNotes,
   getTasks,
@@ -57,7 +61,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [subFolders, setSubFolders] = useState<SubFolder[]>([]);
-  const [settings, setSettings] = useState<AppSettings>({ theme: 'auto', defaultFontSize: 16, defaultFontFamily: 'default' });
+  const [settings, setSettings] = useState<AppSettings>({ theme: 'dark', defaultFontSize: 16, defaultFontFamily: 'default' });
   const [isLoading, setIsLoading] = useState(true);
 
   // Load initial data
@@ -76,6 +80,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCategories(categoriesData);
         setSubFolders(subFoldersData);
         setSettings(settingsData);
+        // Sync AI model on startup
+        if (settingsData.aiModel) setAIModel(settingsData.aiModel);
+        // Spaced resurfacing daily push (opt-in via notifications + pulse toggles)
+        if (Platform.OS !== 'web') {
+          if (settingsData.notificationsEnabled !== false && settingsData.pulseEnabled !== false) {
+            scheduleResurfaceDigest();
+          } else {
+            cancelResurfaceDigest();
+          }
+        }
       } catch (error) {
         console.error('Error loading app data:', error);
       } finally {
@@ -97,28 +111,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const removeNote = async (id: string) => {
+    const target = notes.find(n => n.id === id);
+    await deleteAttachmentFiles(target?.attachments);
     await deleteNote(id);
     setNotes(prev => prev.filter(n => n.id !== id));
   };
 
-  // Tasks operations
+  // Tasks operations — schedule/cancel a phone reminder when the task opts in
+  // (task.notify) and reminders are enabled globally.
+  const remindersOn = () => settings.notificationsEnabled !== false;
+
   const addTask = async (task: Task) => {
-    await saveTask(task);
-    setTasks(prev => [...prev, task]);
+    const notificationId = remindersOn() ? await scheduleTaskNotification(task) : undefined;
+    const finalTask = notificationId ? { ...task, notificationId } : task;
+    await saveTask(finalTask);
+    setTasks(prev => [...prev, finalTask]);
   };
 
   const updateTask = async (task: Task) => {
-    await saveTask(task);
-    setTasks(prev => prev.map(t => t.id === task.id ? task : t));
+    const existing = tasks.find(t => t.id === task.id);
+    await cancelTaskNotification(existing?.notificationId);
+    const notificationId = remindersOn() ? await scheduleTaskNotification(task) : undefined;
+    const finalTask = { ...task, notificationId };
+    await saveTask(finalTask);
+    setTasks(prev => prev.map(t => t.id === task.id ? finalTask : t));
   };
 
   const removeTask = async (id: string) => {
-    await deleteTask(id);
-    // Also remove child subtasks
-    const childIds = tasks.filter(t => t.parentTaskId === id).map(t => t.id);
-    for (const cid of childIds) {
-      await deleteTask(cid);
+    const target = tasks.find(t => t.id === id);
+    await cancelTaskNotification(target?.notificationId);
+    // Also remove child subtasks (and their reminders)
+    const children = tasks.filter(t => t.parentTaskId === id);
+    for (const child of children) {
+      await cancelTaskNotification(child.notificationId);
+      await deleteTask(child.id);
     }
+    await deleteTask(id);
     setTasks(prev => prev.filter(t => t.id !== id && t.parentTaskId !== id));
   };
 

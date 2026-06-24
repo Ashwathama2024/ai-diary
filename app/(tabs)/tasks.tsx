@@ -1,4 +1,4 @@
-import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput, Alert, Modal } from "react-native";
+import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput, Alert, Modal, ActivityIndicator } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
 import { useRouter } from "expo-router";
@@ -6,40 +6,11 @@ import { useColors } from "@/hooks/use-colors";
 import { useState, useMemo } from "react";
 import { Task, SubFolder } from "@/types";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-
-const CATEGORY_COLORS: Record<string, string> = {
-  work: '#3B82F6',
-  personal: '#EC4899',
-  ideas: '#F59E0B',
-  health: '#10B981',
-  finance: '#8B5CF6',
-  learning: '#F97316',
-  creative: '#06B6D4',
-  archive: '#6B7280',
-};
-
-const CATEGORY_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
-  work: 'work',
-  personal: 'person',
-  ideas: 'lightbulb',
-  health: 'favorite',
-  finance: 'account-balance-wallet',
-  learning: 'school',
-  creative: 'palette',
-  archive: 'inventory-2',
-};
-
-const PRIORITY_COLORS: Record<string, string> = {
-  high: '#EF4444',
-  medium: '#F59E0B',
-  low: '#10B981',
-};
-
-const PRIORITY_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
-  high: 'local-fire-department',
-  medium: 'schedule',
-  low: 'eco',
-};
+import { CATEGORY_COLORS, CATEGORY_ICONS, PRIORITY_COLORS, PRIORITY_ICONS, categoryColor, categoryIcon, contrastText } from "@/lib/category-colors";
+import { GradientButton } from "@/components/gradient-button";
+import { SwipePages } from "@/components/swipe-pages";
+import { AnimatedListItem } from "@/components/animated-list-item";
+import { useInfiniteWindow } from "@/hooks/use-infinite-window";
 
 type SortOption = 'newest' | 'oldest' | 'priority' | 'title';
 
@@ -92,6 +63,16 @@ export default function TasksScreen() {
       default: return result;
     }
   }, [tasks, selectedCategory, selectedSubfolder, showCompleted, searchText, sortBy]);
+
+  // Yellow accent needs dark text/icons for contrast.
+  const onAccent = contrastText(accent);
+
+  // Infinite scroll window — resets when the filter/search/sort changes.
+  const { visible: visibleTasks, hasMore, onEndReached } = useInfiniteWindow(
+    filteredTasks,
+    20,
+    `${selectedCategory}|${selectedSubfolder}|${showCompleted}|${searchText}|${sortBy}`,
+  );
 
   const categories = useMemo(() => {
     const unique = new Set(tasks.filter(t => !t.parentTaskId).map(t => t.category));
@@ -209,7 +190,7 @@ export default function TasksScreen() {
     );
   };
 
-  const renderTaskCard = ({ item }: { item: Task }) => {
+  const renderTaskCard = ({ item, index }: { item: Task; index: number }) => {
     const catColor = CATEGORY_COLORS[item.category] || accent;
     const subtasks = getSubtasks(item.id);
     const completedSub = subtasks.filter(t => t.completed).length;
@@ -217,13 +198,14 @@ export default function TasksScreen() {
     const sfName = getSubfolderName(item.subfolderId);
 
     return (
-      <View
+      <AnimatedListItem
+        index={index}
         style={{
-          backgroundColor: colors.surface,
+          backgroundColor: 'rgba(255,255,255,0.055)',
           borderRadius: 14,
           marginBottom: 8,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: 'rgba(255,255,255,0.12)',
           borderLeftWidth: 3,
           borderLeftColor: PRIORITY_COLORS[item.priority],
           overflow: 'hidden',
@@ -285,6 +267,15 @@ export default function TasksScreen() {
             </View>
           </TouchableOpacity>
 
+          {/* Remind toggle */}
+          <TouchableOpacity
+            onPress={() => updateTask({ ...item, remind: !item.remind, updatedAt: Date.now() })}
+            accessibilityLabel={item.remind ? 'Remove reminder' : 'Remind me'}
+            style={{ padding: 4 }}
+          >
+            <MaterialIcons name={item.remind ? 'alarm-on' : 'add-alarm'} size={16} color={item.remind ? accent : colors.muted} />
+          </TouchableOpacity>
+
           {/* Delete */}
           <TouchableOpacity onPress={() => removeTask(item.id)} style={{ padding: 4 }}>
             <MaterialIcons name="delete-outline" size={16} color={colors.muted} />
@@ -332,12 +323,13 @@ export default function TasksScreen() {
           <MaterialIcons name="add-task" size={12} color={accent + '70'} />
           <Text style={{ fontSize: 10, color: accent + '70', fontWeight: '500' }}>Add subtask</Text>
         </TouchableOpacity>
-      </View>
+      </AnimatedListItem>
     );
   };
 
   return (
-    <ScreenContainer className="flex-1 bg-background">
+    <ScreenContainer className="flex-1">
+      <SwipePages>
       <View className="flex-1">
         {/* Header */}
         <View className="px-6 py-4 border-b border-border">
@@ -348,13 +340,14 @@ export default function TasksScreen() {
                 {completedCount}/{totalTasks} completed
               </Text>
             </View>
-            <TouchableOpacity
+            <GradientButton
+              colorway="task"
+              icon="add"
+              radius={22}
+              style={{ width: 48, height: 48 }}
               onPress={() => router.push("/(tabs)/task-editor")}
-              className="w-11 h-11 rounded-full items-center justify-center active:opacity-80"
-              style={{ backgroundColor: accent }}
-            >
-              <MaterialIcons name="add" size={24} color="#fff" />
-            </TouchableOpacity>
+              accessibilityLabel="New task"
+            />
           </View>
 
           {/* Progress Bar */}
@@ -426,7 +419,7 @@ export default function TasksScreen() {
               >
                 <Text
                   className="text-xs font-semibold"
-                  style={{ color: selectedCategory === null ? '#fff' : colors.foreground }}
+                  style={{ color: selectedCategory === null ? onAccent : colors.foreground }}
                 >
                   All ({tasks.filter(t => !t.parentTaskId).length})
                 </Text>
@@ -441,16 +434,16 @@ export default function TasksScreen() {
                     style={{
                       flexDirection: 'row', alignItems: 'center', gap: 4,
                       paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 8,
-                      backgroundColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.surface,
+                      backgroundColor: selectedCategory === cat ? accent : colors.surface,
                       borderWidth: 1,
-                      borderColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.border,
+                      borderColor: selectedCategory === cat ? accent : colors.border,
                     }}
                   >
-                    <MaterialIcons name={icon} size={12} color={selectedCategory === cat ? '#fff' : colors.foreground} />
+                    <MaterialIcons name={icon} size={12} color={selectedCategory === cat ? onAccent : colors.foreground} />
                     <Text
                       style={{
                         fontSize: 11, fontWeight: '600', textTransform: 'capitalize',
-                        color: selectedCategory === cat ? '#fff' : colors.foreground,
+                        color: selectedCategory === cat ? onAccent : colors.foreground,
                       }}
                     >
                       {cat} ({count})
@@ -522,8 +515,8 @@ export default function TasksScreen() {
                   borderWidth: 1, borderColor: selectedSubfolder === null ? accent : colors.border,
                 }}
               >
-                <MaterialIcons name="folder" size={12} color={selectedSubfolder === null ? '#fff' : colors.muted} />
-                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === null ? '#fff' : colors.foreground }}>All</Text>
+                <MaterialIcons name="folder" size={12} color={selectedSubfolder === null ? onAccent : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === null ? onAccent : colors.foreground }}>All</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -535,8 +528,8 @@ export default function TasksScreen() {
                   borderWidth: 1, borderColor: selectedSubfolder === '__none__' ? accent : colors.border,
                 }}
               >
-                <MaterialIcons name="inbox" size={12} color={selectedSubfolder === '__none__' ? '#fff' : colors.muted} />
-                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === '__none__' ? '#fff' : colors.foreground }}>Unfiled</Text>
+                <MaterialIcons name="inbox" size={12} color={selectedSubfolder === '__none__' ? onAccent : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === '__none__' ? onAccent : colors.foreground }}>Unfiled</Text>
               </TouchableOpacity>
 
               {categorySubfolders.map(sf => (
@@ -553,16 +546,16 @@ export default function TasksScreen() {
                   style={{
                     flexDirection: 'row', alignItems: 'center', gap: 4,
                     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
-                    backgroundColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.background,
+                    backgroundColor: selectedSubfolder === sf.id ? accent : colors.background,
                     borderWidth: 1,
-                    borderColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.border,
+                    borderColor: selectedSubfolder === sf.id ? accent : colors.border,
                   }}
                 >
-                  <MaterialIcons name="folder-open" size={12} color={selectedSubfolder === sf.id ? '#fff' : CATEGORY_COLORS[selectedCategory] || accent} />
-                  <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === sf.id ? '#fff' : colors.foreground }}>
+                  <MaterialIcons name="folder-open" size={12} color={selectedSubfolder === sf.id ? onAccent : colors.muted} />
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === sf.id ? onAccent : colors.foreground }}>
                     {sf.name}
                   </Text>
-                  <Text style={{ fontSize: 10, color: selectedSubfolder === sf.id ? 'rgba(255,255,255,0.7)' : colors.muted }}>
+                  <Text style={{ fontSize: 10, color: selectedSubfolder === sf.id ? onAccent : colors.muted }}>
                     ({tasks.filter(t => t.subfolderId === sf.id && !t.parentTaskId).length})
                   </Text>
                 </TouchableOpacity>
@@ -611,11 +604,11 @@ export default function TasksScreen() {
                 <View style={{
                   flexDirection: 'row', alignItems: 'center', gap: 6,
                   paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-                  backgroundColor: (CATEGORY_COLORS[selectedCategory] || accent) + '15',
+                  backgroundColor: categoryColor(selectedCategory, accent) + '15',
                   alignSelf: 'flex-start',
                 }}>
-                  <MaterialIcons name={CATEGORY_ICONS[selectedCategory] || 'folder'} size={12} color={CATEGORY_COLORS[selectedCategory] || accent} />
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: CATEGORY_COLORS[selectedCategory] || accent, textTransform: 'capitalize' }}>
+                  <MaterialIcons name={categoryIcon(selectedCategory)} size={12} color={categoryColor(selectedCategory, accent)} />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: categoryColor(selectedCategory, accent), textTransform: 'capitalize' }}>
                     in {selectedCategory}
                   </Text>
                 </View>
@@ -652,7 +645,7 @@ export default function TasksScreen() {
                     backgroundColor: accent, alignItems: 'center',
                   }}
                 >
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: onAccent }}>
                     {editingFolder ? 'Rename' : 'Create'}
                   </Text>
                 </TouchableOpacity>
@@ -664,11 +657,22 @@ export default function TasksScreen() {
         {/* Tasks List */}
         {filteredTasks.length > 0 ? (
           <FlatList
-            data={filteredTasks}
+            data={visibleTasks}
             renderItem={renderTaskCard}
             keyExtractor={item => item.id}
             contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24 }}
             scrollEnabled={true}
+            onEndReached={onEndReached}
+            onEndReachedThreshold={0.5}
+            initialNumToRender={12}
+            maxToRenderPerBatch={12}
+            windowSize={11}
+            removeClippedSubviews
+            ListFooterComponent={hasMore ? (
+              <View style={{ paddingVertical: 16 }}>
+                <ActivityIndicator size="small" color={colors.muted} />
+              </View>
+            ) : null}
           />
         ) : (
           <View className="flex-1 items-center justify-center px-6">
@@ -682,6 +686,7 @@ export default function TasksScreen() {
           </View>
         )}
       </View>
+      </SwipePages>
     </ScreenContainer>
   );
 }

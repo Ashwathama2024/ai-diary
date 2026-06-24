@@ -1,33 +1,48 @@
-import { ScrollView, Text, View, TouchableOpacity, TextInput, Alert } from "react-native";
+import { ScrollView, Text, View, TouchableOpacity, TextInput, Alert, Switch, Platform } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
+import { useRouter } from "expo-router";
 import { useAppContext } from "@/lib/app-context";
 import { useColors } from "@/hooks/use-colors";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { AIModel, WhisperModel } from "@/types";
+import { setAIModel } from "@/lib/openai-service";
+import { contrastText } from "@/lib/category-colors";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { SwipePages } from "@/components/swipe-pages";
+import { THEMES, DEFAULT_THEME_ID } from "@/lib/themes";
+import { requestNotificationPermissions } from "@/lib/notifications";
 
-const ACCENT_COLORS = [
-  { name: 'Violet',  value: '#7C3AED' },  // default AI diary
-  { name: 'Pink',    value: '#DB2777' },
-  { name: 'Sky',     value: '#0284C7' },
-  { name: 'Emerald', value: '#059669' },
-  { name: 'Orange',  value: '#EA580C' },
-  { name: 'Gold',    value: '#D97706' },
-  { name: 'Rose',    value: '#E11D48' },
-  { name: 'Cyan',    value: '#0891B2' },
+const AI_MODELS: { value: AIModel; label: string; desc: string }[] = [
+  { value: 'gpt-5-nano-2025-08-07',    label: 'GPT-5 Nano',     desc: 'Fastest, cheapest' },
+  { value: 'gpt-4.1-nano-2025-04-14',  label: 'GPT-4.1 Nano',   desc: 'Fast, affordable' },
+  { value: 'gpt-4o-mini',              label: 'GPT-4o Mini',     desc: 'Balanced speed & quality' },
+  { value: 'gpt-4.1-mini-2025-04-14',  label: 'GPT-4.1 Mini',   desc: 'Smart, efficient' },
+  { value: 'gpt-4o',                   label: 'GPT-4o',          desc: 'High quality' },
+  { value: 'gpt-4.1-2025-04-14',       label: 'GPT-4.1',        desc: 'Most capable' },
+];
+
+const WHISPER_MODELS: { value: WhisperModel; label: string; desc: string }[] = [
+  { value: 'whisper-1',              label: 'Whisper V2',         desc: 'Fast, cheap ($0.006/min)' },
+  { value: 'gpt-4o-mini-transcribe', label: 'GPT-4o Mini Trans', desc: 'Better accuracy' },
+  { value: 'gpt-4o-transcribe',      label: 'GPT-4o Transcribe', desc: 'Best accuracy' },
 ];
 
 export default function SettingsScreen() {
   const { settings, updateSettings } = useAppContext();
   const colors = useColors();
+  const router = useRouter();
 
-  const accent = settings.accentColor || '#7C3AED';
+  const accent = settings.accentColor || colors.primary;
+  const onAccent = contrastText(accent);
   const fontSize = settings.defaultFontSize;
   const fontFamily = settings.defaultFontFamily;
   const [apiKeyInput, setApiKeyInput] = useState(settings.openaiApiKey || '');
   const [showKey, setShowKey] = useState(false);
 
-  const handleThemeChange = (newTheme: 'light' | 'dark' | 'auto') => {
-    updateSettings({ ...settings, theme: newTheme });
-  };
+  // Sync model selection to the openai-service module
+  useEffect(() => {
+    setAIModel(settings.aiModel || 'gpt-5-nano-2025-08-07');
+  }, [settings.aiModel]);
 
   const handleFontSizeChange = (size: number) => {
     updateSettings({ ...settings, defaultFontSize: size });
@@ -37,12 +52,29 @@ export default function SettingsScreen() {
     updateSettings({ ...settings, defaultFontFamily: family });
   };
 
-  const handleAccentChange = (color: string) => {
-    updateSettings({ ...settings, accentColor: color });
+  const handleThemeSelect = (themeId: string, accentColor: string) => {
+    updateSettings({ ...settings, themeId, accentColor });
+  };
+
+  const handleToggleNotifications = async (value: boolean) => {
+    if (value) {
+      const granted = await requestNotificationPermissions();
+      updateSettings({ ...settings, notificationsEnabled: true });
+      if (!granted && Platform.OS !== 'web') {
+        Alert.alert('Allow notifications', 'Enable notifications for Lumi in your device settings to receive task reminders.');
+      }
+    } else {
+      updateSettings({ ...settings, notificationsEnabled: false });
+    }
+  };
+
+  const handleTogglePulse = (value: boolean) => {
+    updateSettings({ ...settings, pulseEnabled: value });
   };
 
   return (
-    <ScreenContainer className="flex-1 bg-background">
+    <ScreenContainer className="flex-1">
+      <SwipePages>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
         <View className="flex-1 px-6 py-6 gap-6">
           {/* Header */}
@@ -51,73 +83,78 @@ export default function SettingsScreen() {
             <Text className="text-sm text-muted mt-2">Customize your app experience</Text>
           </View>
 
-          {/* Accent Color Section */}
+          {/* Theme Section — predefined metallic-dark themes */}
           <View className="gap-3">
-            <Text className="text-lg font-semibold text-foreground">Accent Color</Text>
-            <View className="bg-surface border border-border rounded-2xl p-4">
-              <Text className="text-xs text-muted mb-3">Choose your app's main color</Text>
-              <View className="flex-row flex-wrap gap-3">
-                {ACCENT_COLORS.map(({ name, value }) => (
+            <Text className="text-lg font-semibold text-foreground">Theme</Text>
+            <View className="flex-row flex-wrap gap-3">
+              {THEMES.map((t) => {
+                const selected = (settings.themeId || DEFAULT_THEME_ID) === t.id;
+                return (
                   <TouchableOpacity
-                    key={value}
-                    onPress={() => handleAccentChange(value)}
-                    className="items-center gap-1"
+                    key={t.id}
+                    onPress={() => handleThemeSelect(t.id, t.accent)}
+                    activeOpacity={0.85}
+                    style={{ width: '47%' }}
                   >
-                    <View
-                      className="w-12 h-12 rounded-full items-center justify-center"
-                      style={{
-                        backgroundColor: value,
-                        borderWidth: accent === value ? 3 : 0,
-                        borderColor: colors.foreground,
-                      }}
-                    >
-                      {accent === value && (
-                        <Text className="text-white text-base font-bold">✓</Text>
-                      )}
+                    <View style={{
+                      borderRadius: 16, padding: 14, gap: 10,
+                      borderWidth: selected ? 2 : 1,
+                      borderColor: selected ? t.accent : 'rgba(255,255,255,0.12)',
+                      backgroundColor: 'rgba(255,255,255,0.05)',
+                    }}>
+                      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: t.accent }} />
+                        <View style={{ flexDirection: 'row', gap: 3 }}>
+                          {t.bg.map((c, i) => (
+                            <View key={i} style={{ width: 9, height: 26, borderRadius: 3, backgroundColor: c, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }} />
+                          ))}
+                        </View>
+                        {selected && <MaterialIcons name="check-circle" size={18} color={t.accent} style={{ marginLeft: 'auto' }} />}
+                      </View>
+                      <View>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: colors.foreground }}>{t.name}</Text>
+                        <Text style={{ fontSize: 11, color: colors.muted }}>{t.description}</Text>
+                      </View>
                     </View>
-                    <Text className="text-xs text-muted">{name}</Text>
                   </TouchableOpacity>
-                ))}
-              </View>
+                );
+              })}
             </View>
           </View>
 
-          {/* Theme Section */}
+          {/* Notifications */}
           <View className="gap-3">
-            <Text className="text-lg font-semibold text-foreground">Appearance</Text>
-            <View className="bg-surface border border-border rounded-2xl overflow-hidden">
-              {(['light', 'dark', 'auto'] as const).map((t, index) => (
-                <TouchableOpacity
-                  key={t}
-                  onPress={() => handleThemeChange(t)}
-                  className={`px-4 py-4 flex-row items-center justify-between ${
-                    index !== 2 ? 'border-b border-border' : ''
-                  }`}
-                >
-                  <View className="flex-row items-center gap-3">
-                    <Text className="text-lg">
-                      {t === 'light' ? '☀️' : t === 'dark' ? '🌙' : '⚙️'}
-                    </Text>
-                    <View>
-                      <Text className="text-base font-medium text-foreground capitalize">
-                        {t === 'auto' ? 'Auto (System)' : `${t} Mode`}
-                      </Text>
-                      <Text className="text-xs text-muted mt-1">
-                        {t === 'light' ? 'Always light theme' : t === 'dark' ? 'Always dark theme' : 'Follow system settings'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View
-                    className="w-5 h-5 rounded-full border-2 items-center justify-center"
-                    style={{
-                      borderColor: settings.theme === t ? accent : colors.border,
-                      backgroundColor: settings.theme === t ? accent : 'transparent',
-                    }}
-                  >
-                    {settings.theme === t && <Text className="text-white text-xs font-bold">✓</Text>}
-                  </View>
-                </TouchableOpacity>
-              ))}
+            <Text className="text-lg font-semibold text-foreground">Notifications</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+              <MaterialIcons name="notifications-active" size={20} color={accent} />
+              <View style={{ flex: 1 }}>
+                <Text className="text-base font-medium text-foreground">Task reminders</Text>
+                <Text className="text-xs text-muted mt-1">Get a phone alert when a task you marked is due.</Text>
+              </View>
+              <Switch
+                value={settings.notificationsEnabled !== false}
+                onValueChange={handleToggleNotifications}
+                trackColor={{ true: accent, false: colors.border }}
+                thumbColor={'#FFFFFF'}
+              />
+            </View>
+          </View>
+
+          {/* Pulse — proactive second brain */}
+          <View className="gap-3">
+            <Text className="text-lg font-semibold text-foreground">Pulse</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+              <MaterialIcons name="graphic-eq" size={20} color={accent} />
+              <View style={{ flex: 1 }}>
+                <Text className="text-base font-medium text-foreground">Proactive insights</Text>
+                <Text className="text-xs text-muted mt-1">Lumi notices forgotten tasks, unfollowed ideas & recurring themes — then starts the conversation. AI synthesis runs only when you tap Refresh.</Text>
+              </View>
+              <Switch
+                value={settings.pulseEnabled !== false}
+                onValueChange={handleTogglePulse}
+                trackColor={{ true: accent, false: colors.border }}
+                thumbColor={'#FFFFFF'}
+              />
             </View>
           </View>
 
@@ -182,7 +219,7 @@ export default function SettingsScreen() {
                       backgroundColor: fontFamily === family ? accent : 'transparent',
                     }}
                   >
-                    {fontFamily === family && <Text className="text-white text-xs font-bold">✓</Text>}
+                    {fontFamily === family && <Text style={{ color: onAccent, fontSize: 12, fontWeight: '700' }}>✓</Text>}
                   </View>
                 </TouchableOpacity>
               ))}
@@ -232,7 +269,7 @@ export default function SettingsScreen() {
                 className="rounded-xl py-3 items-center"
                 style={{ backgroundColor: accent }}
               >
-                <Text className="text-sm font-semibold text-white">Save API Key</Text>
+                <Text className="text-sm font-semibold" style={{ color: onAccent }}>Save API Key</Text>
               </TouchableOpacity>
               {settings.openaiApiKey ? (
                 <View className="flex-row items-center gap-2">
@@ -247,6 +284,89 @@ export default function SettingsScreen() {
             </View>
           </View>
 
+          {/* AI Chat Model Section */}
+          {settings.openaiApiKey ? (
+            <View className="gap-3">
+              <Text className="text-lg font-semibold text-foreground">AI Chat Model</Text>
+              <View className="bg-surface border border-border rounded-2xl overflow-hidden">
+                {AI_MODELS.map((m, index) => (
+                  <TouchableOpacity
+                    key={m.value}
+                    onPress={() => updateSettings({ ...settings, aiModel: m.value })}
+                    className={`px-4 py-3.5 flex-row items-center justify-between ${
+                      index !== AI_MODELS.length - 1 ? 'border-b border-border' : ''
+                    }`}
+                  >
+                    <View className="flex-1">
+                      <Text className="text-sm font-medium text-foreground">{m.label}</Text>
+                      <Text className="text-xs text-muted mt-0.5">{m.desc}</Text>
+                    </View>
+                    <View
+                      className="w-5 h-5 rounded-full border-2 items-center justify-center"
+                      style={{
+                        borderColor: (settings.aiModel || 'gpt-5-nano-2025-08-07') === m.value ? accent : colors.border,
+                        backgroundColor: (settings.aiModel || 'gpt-5-nano-2025-08-07') === m.value ? accent : 'transparent',
+                      }}
+                    >
+                      {(settings.aiModel || 'gpt-5-nano-2025-08-07') === m.value && (
+                        <Text style={{ color: onAccent, fontSize: 12, fontWeight: '700' }}>✓</Text>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {/* Voice Transcription Model Section */}
+          {settings.openaiApiKey ? (
+            <View className="gap-3">
+              <Text className="text-lg font-semibold text-foreground">Voice Model</Text>
+              <View className="bg-surface border border-border rounded-2xl overflow-hidden">
+                {WHISPER_MODELS.map((m, index) => (
+                  <TouchableOpacity
+                    key={m.value}
+                    onPress={() => updateSettings({ ...settings, whisperModel: m.value })}
+                    className={`px-4 py-3.5 flex-row items-center justify-between ${
+                      index !== WHISPER_MODELS.length - 1 ? 'border-b border-border' : ''
+                    }`}
+                  >
+                    <View className="flex-1">
+                      <Text className="text-sm font-medium text-foreground">{m.label}</Text>
+                      <Text className="text-xs text-muted mt-0.5">{m.desc}</Text>
+                    </View>
+                    <View
+                      className="w-5 h-5 rounded-full border-2 items-center justify-center"
+                      style={{
+                        borderColor: (settings.whisperModel || 'whisper-1') === m.value ? accent : colors.border,
+                        backgroundColor: (settings.whisperModel || 'whisper-1') === m.value ? accent : 'transparent',
+                      }}
+                    >
+                      {(settings.whisperModel || 'whisper-1') === m.value && (
+                        <Text style={{ color: onAccent, fontSize: 12, fontWeight: '700' }}>✓</Text>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {/* How to use Lumi */}
+          <View className="gap-3">
+            <Text className="text-lg font-semibold text-foreground">Help</Text>
+            <TouchableOpacity onPress={() => router.push("/(tabs)/guide")} activeOpacity={0.85}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+                <MaterialIcons name="auto-stories" size={20} color={accent} />
+                <View style={{ flex: 1 }}>
+                  <Text className="text-base font-medium text-foreground">How to use Lumi</Text>
+                  <Text className="text-xs text-muted mt-1">A guided tour of every feature.</Text>
+                </View>
+                <MaterialIcons name="chevron-right" size={22} color={colors.muted} />
+              </View>
+            </TouchableOpacity>
+          </View>
+
           {/* About Section */}
           <View className="gap-3 pt-4">
             <Text className="text-lg font-semibold text-foreground">About</Text>
@@ -255,7 +375,7 @@ export default function SettingsScreen() {
               style={{ backgroundColor: accent + '18', borderWidth: 1, borderColor: accent + '40' }}
             >
               <View>
-                <Text className="text-sm font-medium text-foreground">Notes & Tasks</Text>
+                <Text className="text-sm font-medium text-foreground">Lumi</Text>
                 <Text className="text-xs text-muted mt-1">Version 1.0.0</Text>
               </View>
               <View className="pt-2" style={{ borderTopWidth: 1, borderTopColor: accent + '30' }}>
@@ -271,6 +391,7 @@ export default function SettingsScreen() {
           </View>
         </View>
       </ScrollView>
+      </SwipePages>
     </ScreenContainer>
   );
 }

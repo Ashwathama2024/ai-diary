@@ -1,4 +1,4 @@
-import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput, Alert, Modal } from "react-native";
+import { ScrollView, Text, View, TouchableOpacity, FlatList, TextInput, Alert, Modal, ActivityIndicator } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
 import { useRouter } from "expo-router";
@@ -6,34 +6,19 @@ import { useColors } from "@/hooks/use-colors";
 import { useState, useMemo } from "react";
 import { Note, SubFolder } from "@/types";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-
-const CATEGORY_COLORS: Record<string, string> = {
-  work: '#3B82F6',
-  personal: '#EC4899',
-  ideas: '#F59E0B',
-  health: '#10B981',
-  finance: '#8B5CF6',
-  learning: '#F97316',
-  creative: '#06B6D4',
-  archive: '#6B7280',
-};
-
-const CATEGORY_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
-  work: 'work',
-  personal: 'person',
-  ideas: 'lightbulb',
-  health: 'favorite',
-  finance: 'account-balance-wallet',
-  learning: 'school',
-  creative: 'palette',
-  archive: 'inventory-2',
-};
+import { CATEGORY_COLORS, CATEGORY_ICONS, categoryColor, categoryIcon, contrastText } from "@/lib/category-colors";
+import { GradientButton } from "@/components/gradient-button";
+import { SwipePages } from "@/components/swipe-pages";
+import { AnimatedListItem } from "@/components/animated-list-item";
+import { RemindToggle } from "@/components/remind-toggle";
+import { stripMarkdown } from "@/components/rich-text";
+import { useInfiniteWindow } from "@/hooks/use-infinite-window";
 
 type SortOption = 'newest' | 'oldest' | 'title' | 'category';
 
 export default function NotesScreen() {
   const router = useRouter();
-  const { notes, removeNote, subFolders, addSubFolder, updateSubFolder, removeSubFolder } = useAppContext();
+  const { notes, removeNote, updateNote, subFolders, addSubFolder, updateSubFolder, removeSubFolder } = useAppContext();
   const colors = useColors();
   const { settings } = useAppContext();
   const accent = settings.accentColor || colors.primary;
@@ -74,6 +59,16 @@ export default function NotesScreen() {
       default: return result;
     }
   }, [notes, selectedCategory, selectedSubfolder, searchText, sortBy]);
+
+  // Yellow accent needs dark text/icons for contrast.
+  const onAccent = contrastText(accent);
+
+  // Infinite scroll window — resets when the filter/search/sort changes.
+  const { visible: visibleNotes, hasMore, onEndReached } = useInfiniteWindow(
+    filteredNotes,
+    20,
+    `${selectedCategory}|${selectedSubfolder}|${searchText}|${sortBy}`,
+  );
 
   const categories = useMemo(() => {
     const unique = new Set(notes.map(n => n.category));
@@ -152,12 +147,12 @@ export default function NotesScreen() {
     );
   };
 
-  const renderNoteCard = ({ item }: { item: Note }) => {
+  const renderNoteCard = ({ item, index }: { item: Note; index: number }) => {
     const catColor = CATEGORY_COLORS[item.category] || accent;
     const catIcon = CATEGORY_ICONS[item.category] || 'folder';
     const sfName = getSubfolderName(item.subfolderId);
     return (
-      <View style={{
+      <AnimatedListItem index={index} style={{
         flexDirection: 'row', alignItems: 'stretch',
         marginBottom: 12,
       }}>
@@ -165,10 +160,10 @@ export default function NotesScreen() {
           onPress={() => router.push({ pathname: "/(tabs)/note-editor", params: { id: item.id } })}
           style={{
             flex: 1,
-            backgroundColor: colors.surface,
+            backgroundColor: catColor + '12',
             borderRadius: 16,
             borderWidth: 1,
-            borderColor: colors.border,
+            borderColor: 'rgba(255,255,255,0.12)',
             borderLeftWidth: 4,
             borderLeftColor: catColor,
             overflow: 'hidden',
@@ -182,7 +177,7 @@ export default function NotesScreen() {
               <MaterialIcons name={catIcon} size={18} color={catColor} />
             </View>
             <Text style={{ fontSize: 13, color: colors.muted, lineHeight: 20, marginBottom: 10 }} numberOfLines={2}>
-              {item.content || "No content"}
+              {stripMarkdown(item.content) || "No content"}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -214,6 +209,16 @@ export default function NotesScreen() {
           </View>
         </TouchableOpacity>
 
+        {/* Remind toggle */}
+        <View style={{ width: 36, alignItems: 'center', justifyContent: 'center', marginLeft: 6 }}>
+          <RemindToggle
+            size="sm"
+            active={!!item.remind}
+            accent={accent}
+            onToggle={() => updateNote({ ...item, remind: !item.remind, updatedAt: Date.now() })}
+          />
+        </View>
+
         {/* Delete button */}
         <TouchableOpacity
           onPress={() => handleDeleteNote(item)}
@@ -230,12 +235,13 @@ export default function NotesScreen() {
             <MaterialIcons name="close" size={16} color="#EF4444" />
           </View>
         </TouchableOpacity>
-      </View>
+      </AnimatedListItem>
     );
   };
 
   return (
-    <ScreenContainer className="flex-1 bg-background">
+    <ScreenContainer className="flex-1">
+      <SwipePages>
       <View className="flex-1">
         {/* Header */}
         <View className="px-6 py-4 border-b border-border">
@@ -244,13 +250,14 @@ export default function NotesScreen() {
               <Text className="text-2xl font-bold text-foreground">Notes</Text>
               <Text className="text-xs text-muted mt-0.5">{notes.length} note{notes.length !== 1 ? 's' : ''}</Text>
             </View>
-            <TouchableOpacity
+            <GradientButton
+              colorway="note"
+              icon="add"
+              radius={22}
+              style={{ width: 48, height: 48 }}
               onPress={() => router.push("/(tabs)/note-editor")}
-              className="w-11 h-11 rounded-full items-center justify-center active:opacity-80"
-              style={{ backgroundColor: accent }}
-            >
-              <MaterialIcons name="add" size={24} color="#fff" />
-            </TouchableOpacity>
+              accessibilityLabel="New note"
+            />
           </View>
 
           {/* Search Bar */}
@@ -295,7 +302,7 @@ export default function NotesScreen() {
               >
                 <Text
                   className="text-xs font-semibold"
-                  style={{ color: selectedCategory === null ? '#fff' : colors.foreground }}
+                  style={{ color: selectedCategory === null ? onAccent : colors.foreground }}
                 >
                   All ({notes.length})
                 </Text>
@@ -310,16 +317,16 @@ export default function NotesScreen() {
                     style={{
                       flexDirection: 'row', alignItems: 'center', gap: 4,
                       paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 8,
-                      backgroundColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.surface,
+                      backgroundColor: selectedCategory === cat ? accent : colors.surface,
                       borderWidth: 1,
-                      borderColor: selectedCategory === cat ? CATEGORY_COLORS[cat] : colors.border,
+                      borderColor: selectedCategory === cat ? accent : colors.border,
                     }}
                   >
-                    <MaterialIcons name={icon} size={12} color={selectedCategory === cat ? '#fff' : colors.foreground} />
+                    <MaterialIcons name={icon} size={12} color={selectedCategory === cat ? onAccent : colors.foreground} />
                     <Text
                       style={{
                         fontSize: 11, fontWeight: '600', textTransform: 'capitalize',
-                        color: selectedCategory === cat ? '#fff' : colors.foreground,
+                        color: selectedCategory === cat ? onAccent : colors.foreground,
                       }}
                     >
                       {cat} ({count})
@@ -377,8 +384,8 @@ export default function NotesScreen() {
                   borderColor: selectedSubfolder === null ? accent : colors.border,
                 }}
               >
-                <MaterialIcons name="folder" size={12} color={selectedSubfolder === null ? '#fff' : colors.muted} />
-                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === null ? '#fff' : colors.foreground }}>
+                <MaterialIcons name="folder" size={12} color={selectedSubfolder === null ? onAccent : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === null ? onAccent : colors.foreground }}>
                   All
                 </Text>
               </TouchableOpacity>
@@ -394,8 +401,8 @@ export default function NotesScreen() {
                   borderColor: selectedSubfolder === '__none__' ? accent : colors.border,
                 }}
               >
-                <MaterialIcons name="inbox" size={12} color={selectedSubfolder === '__none__' ? '#fff' : colors.muted} />
-                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === '__none__' ? '#fff' : colors.foreground }}>
+                <MaterialIcons name="inbox" size={12} color={selectedSubfolder === '__none__' ? onAccent : colors.muted} />
+                <Text style={{ fontSize: 11, fontWeight: '600', color: selectedSubfolder === '__none__' ? onAccent : colors.foreground }}>
                   Unfiled
                 </Text>
               </TouchableOpacity>
@@ -415,21 +422,21 @@ export default function NotesScreen() {
                   style={{
                     flexDirection: 'row', alignItems: 'center', gap: 4,
                     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14,
-                    backgroundColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.background,
+                    backgroundColor: selectedSubfolder === sf.id ? accent : colors.background,
                     borderWidth: 1,
-                    borderColor: selectedSubfolder === sf.id ? CATEGORY_COLORS[selectedCategory] || accent : colors.border,
+                    borderColor: selectedSubfolder === sf.id ? accent : colors.border,
                   }}
                 >
-                  <MaterialIcons name="folder-open" size={12} color={selectedSubfolder === sf.id ? '#fff' : CATEGORY_COLORS[selectedCategory] || accent} />
+                  <MaterialIcons name="folder-open" size={12} color={selectedSubfolder === sf.id ? onAccent : colors.muted} />
                   <Text style={{
                     fontSize: 11, fontWeight: '600',
-                    color: selectedSubfolder === sf.id ? '#fff' : colors.foreground,
+                    color: selectedSubfolder === sf.id ? onAccent : colors.foreground,
                   }}>
                     {sf.name}
                   </Text>
                   <Text style={{
                     fontSize: 10, fontWeight: '500',
-                    color: selectedSubfolder === sf.id ? 'rgba(255,255,255,0.7)' : colors.muted,
+                    color: selectedSubfolder === sf.id ? onAccent : colors.muted,
                   }}>
                     ({notes.filter(n => n.subfolderId === sf.id).length})
                   </Text>
@@ -482,11 +489,11 @@ export default function NotesScreen() {
                 <View style={{
                   flexDirection: 'row', alignItems: 'center', gap: 6,
                   paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-                  backgroundColor: (CATEGORY_COLORS[selectedCategory] || accent) + '15',
+                  backgroundColor: categoryColor(selectedCategory, accent) + '15',
                   alignSelf: 'flex-start',
                 }}>
-                  <MaterialIcons name={CATEGORY_ICONS[selectedCategory] || 'folder'} size={12} color={CATEGORY_COLORS[selectedCategory] || accent} />
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: CATEGORY_COLORS[selectedCategory] || accent, textTransform: 'capitalize' }}>
+                  <MaterialIcons name={categoryIcon(selectedCategory)} size={12} color={categoryColor(selectedCategory, accent)} />
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: categoryColor(selectedCategory, accent), textTransform: 'capitalize' }}>
                     in {selectedCategory}
                   </Text>
                 </View>
@@ -523,7 +530,7 @@ export default function NotesScreen() {
                     backgroundColor: accent, alignItems: 'center',
                   }}
                 >
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: onAccent }}>
                     {editingFolder ? 'Rename' : 'Create'}
                   </Text>
                 </TouchableOpacity>
@@ -535,11 +542,22 @@ export default function NotesScreen() {
         {/* Notes List */}
         {filteredNotes.length > 0 ? (
           <FlatList
-            data={filteredNotes}
+            data={visibleNotes}
             renderItem={renderNoteCard}
             keyExtractor={item => item.id}
             contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24 }}
             scrollEnabled={true}
+            onEndReached={onEndReached}
+            onEndReachedThreshold={0.5}
+            initialNumToRender={12}
+            maxToRenderPerBatch={12}
+            windowSize={11}
+            removeClippedSubviews
+            ListFooterComponent={hasMore ? (
+              <View style={{ paddingVertical: 16 }}>
+                <ActivityIndicator size="small" color={colors.muted} />
+              </View>
+            ) : null}
           />
         ) : (
           <View className="flex-1 items-center justify-center px-6">
@@ -553,6 +571,7 @@ export default function NotesScreen() {
           </View>
         )}
       </View>
+      </SwipePages>
     </ScreenContainer>
   );
 }

@@ -39,7 +39,7 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const bottomPadding = Platform.OS === "web" ? 12 : Math.max(insets.bottom, 8);
   const tabBarHeight = 64 + bottomPadding;
-  const accent = settings.accentColor || '#7C3AED';
+  const accent = settings.accentColor || colors.primary;
 
   return (
     <Tabs
@@ -47,6 +47,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: accent,
         tabBarInactiveTintColor: colors.muted,
         headerShown: false,
+        animation: "shift",
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
           fontSize: 11,
@@ -83,7 +84,7 @@ export default function TabLayout() {
         options={{
           title: "Diary",
           tabBarIcon: ({ focused }) => (
-            <TabIcon name="auto-stories" focused={focused} activeColor="#EC4899" inactiveColor={colors.muted} />
+            <TabIcon name="auto-stories" focused={focused} activeColor={accent} inactiveColor={colors.muted} />
           ),
         }}
       />
@@ -101,7 +102,7 @@ export default function TabLayout() {
         options={{
           title: "Tasks",
           tabBarIcon: ({ focused }) => (
-            <TabIcon name="check-circle" focused={focused} activeColor="#10B981" inactiveColor={colors.muted} />
+            <TabIcon name="check-circle" focused={focused} activeColor={accent} inactiveColor={colors.muted} />
           ),
         }}
       />
@@ -110,14 +111,15 @@ export default function TabLayout() {
         options={{
           title: "Settings",
           tabBarIcon: ({ focused }) => (
-            <TabIcon name="tune" focused={focused} activeColor="#F59E0B" inactiveColor={colors.muted} />
+            <TabIcon name="tune" focused={focused} activeColor={accent} inactiveColor={colors.muted} />
           ),
         }}
       />
 
-      {/* ── Hidden editor screens (full-screen, not tabs) ─── */}
+      {/* ── Hidden screens (full-screen, not tabs) ─── */}
       <Tabs.Screen name="note-editor" options={{ href: null }} />
       <Tabs.Screen name="task-editor" options={{ href: null }} />
+      <Tabs.Screen name="guide" options={{ href: null }} />
     </Tabs>
   );
 }

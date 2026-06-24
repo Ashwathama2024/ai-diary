@@ -1,44 +1,18 @@
 import {
   ScrollView, Text, View, TouchableOpacity, TextInput, Alert,
-  KeyboardAvoidingView, Platform, Modal, ActivityIndicator, Animated,
+  KeyboardAvoidingView, Platform, Modal, ActivityIndicator, Animated, Switch,
 } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Task, CategoryType, SubFolder } from "@/types";
 import * as Haptics from "expo-haptics";
 import { executeTaskCommand, TaskCommandAction } from "@/lib/openai-service";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-
-const CATEGORY_COLORS: Record<string, string> = {
-  work:     '#3B82F6',
-  personal: '#EC4899',
-  ideas:    '#F59E0B',
-  health:   '#10B981',
-  finance:  '#8B5CF6',
-  learning: '#F97316',
-  creative: '#06B6D4',
-  archive:  '#6B7280',
-};
-
-const CATEGORY_META: Record<string, { icon: keyof typeof MaterialIcons.glyphMap }> = {
-  work:     { icon: 'work' },
-  personal: { icon: 'person' },
-  ideas:    { icon: 'lightbulb' },
-  health:   { icon: 'favorite' },
-  finance:  { icon: 'account-balance-wallet' },
-  learning: { icon: 'school' },
-  creative: { icon: 'palette' },
-  archive:  { icon: 'inventory-2' },
-};
-
-const PRIORITY_META = {
-  high:   { color: '#EF4444', bg: '#FEF2F2', icon: 'local-fire-department' as const, label: 'High',   desc: 'Urgent' },
-  medium: { color: '#F59E0B', bg: '#FFFBEB', icon: 'schedule'              as const, label: 'Medium', desc: 'Soon' },
-  low:    { color: '#10B981', bg: '#F0FDF4', icon: 'eco'                   as const, label: 'Low',    desc: 'Later' },
-};
+import { CATEGORY_COLORS, CATEGORY_META, PRIORITY_META, contrastText } from "@/lib/category-colors";
+import { RemindToggle } from "@/components/remind-toggle";
 
 const TASK_QUICK_COMMANDS = [
   { label: 'Subtasks', icon: 'account-tree' as const, cmd: 'break this task into 3-5 actionable subtasks' },
@@ -55,6 +29,7 @@ export default function TaskEditorScreen() {
   const { tasks, addTask, updateTask, settings, subFolders } = useAppContext();
   const colors = useColors();
   const accent = settings.accentColor || colors.primary;
+  const onAccent = contrastText(accent);
 
   // ── Core state ──
   const [title, setTitle]           = useState('');
@@ -64,6 +39,8 @@ export default function TaskEditorScreen() {
   const [parentTaskId, setParentTaskId] = useState<string | undefined>(parentId || undefined);
   const [priority, setPriority]     = useState<'high' | 'medium' | 'low'>('medium');
   const [dueDate, setDueDate]       = useState<number | undefined>(undefined);
+  const [notify, setNotify]         = useState(false);
+  const [remind, setRemind]         = useState(false);
   const [completed, setCompleted]   = useState(false);
 
   // ── View / Edit mode ──
@@ -88,32 +65,61 @@ export default function TaskEditorScreen() {
     return () => pulse.stop();
   }, [settings.openaiApiKey]);
 
-  useEffect(() => {
-    if (id) {
-      const task = tasks.find(t => t.id === id);
-      if (task) {
-        setTitle(task.title);
-        setDescription(task.description);
-        setCategory(task.category);
-        setSubfolderId(task.subfolderId);
-        setParentTaskId(task.parentTaskId);
-        setPriority(task.priority);
-        setDueDate(task.dueDate);
-        setCompleted(task.completed);
-        setViewMode('view');
+  // Reset on every focus so opening "New task" is always blank (never the last edited).
+  useFocusEffect(
+    useCallback(() => {
+      if (id) {
+        const task = tasks.find(t => t.id === id);
+        if (task) {
+          setTitle(task.title);
+          setDescription(task.description);
+          setCategory(task.category);
+          setSubfolderId(task.subfolderId);
+          setParentTaskId(task.parentTaskId);
+          setPriority(task.priority);
+          setDueDate(task.dueDate);
+          setNotify(task.notify ?? false);
+          setRemind(task.remind ?? false);
+          setCompleted(task.completed);
+          setViewMode('view');
+        }
+      } else {
+        setTitle('');
+        setDescription('');
+        setCategory(parentCategory as CategoryType || 'personal');
+        setSubfolderId(undefined);
+        setParentTaskId(parentId || undefined);
+        setPriority('medium');
+        setDueDate(undefined);
+        setNotify(false);
+        setRemind(false);
+        setCompleted(false);
+        setShowAI(false);
+        setAiResult(null);
+        setAiCommand('');
+        setViewMode('edit');
       }
-    } else {
-      setTitle('');
-      setDescription('');
-      setCategory(parentCategory as CategoryType || 'personal');
-      setSubfolderId(undefined);
-      setParentTaskId(parentId || undefined);
-      setPriority('medium');
-      setDueDate(undefined);
-      setCompleted(false);
-      setViewMode('edit');
+    }, [id, parentId, parentCategory]),
+  );
+
+  // Cold deep-link safety: hydrate when data loads after focus (e.g. notification
+  // tap on a cold start). View mode only — never clobbers in-progress edits.
+  useEffect(() => {
+    if (!id || viewMode !== 'view') return;
+    const task = tasks.find(t => t.id === id);
+    if (task) {
+      setTitle(task.title);
+      setDescription(task.description);
+      setCategory(task.category);
+      setSubfolderId(task.subfolderId);
+      setParentTaskId(task.parentTaskId);
+      setPriority(task.priority);
+      setDueDate(task.dueDate);
+      setNotify(task.notify ?? false);
+      setRemind(task.remind ?? false);
+      setCompleted(task.completed);
     }
-  }, [id]);
+  }, [id, tasks, viewMode]);
 
   const handleSave = async () => {
     if (!title.trim()) {
@@ -129,6 +135,8 @@ export default function TaskEditorScreen() {
       parentTaskId,
       priority,
       dueDate,
+      notify,
+      remind,
       completed,
       createdAt: id ? (tasks.find(t => t.id === id)?.createdAt || Date.now()) : Date.now(),
       updatedAt: Date.now(),
@@ -139,6 +147,17 @@ export default function TaskEditorScreen() {
       router.back();
     } catch {
       Alert.alert('Error', 'Failed to save task');
+    }
+  };
+
+  // Pin/unpin to the Reminders board. Persists immediately for an existing task.
+  const toggleRemind = () => {
+    const next = !remind;
+    setRemind(next);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (id) {
+      const existing = tasks.find(t => t.id === id);
+      if (existing) updateTask({ ...existing, remind: next, updatedAt: Date.now() });
     }
   };
 
@@ -203,7 +222,7 @@ export default function TaskEditorScreen() {
   // ═══════════════════════════════════════════════════════════════════════════
 
   return (
-    <ScreenContainer style={{ flex: 1, backgroundColor: colors.background }}>
+    <ScreenContainer style={{ flex: 1 }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -234,33 +253,36 @@ export default function TaskEditorScreen() {
             </Text>
           </View>
 
-          {viewMode === 'view' ? (
-            <TouchableOpacity
-              onPress={() => setViewMode('edit')}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: 6,
-                paddingHorizontal: 16, paddingVertical: 10,
-                borderRadius: 20, backgroundColor: accent,
-              }}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons name="edit" size={16} color="#fff" />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Edit</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              onPress={handleSave}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: 6,
-                paddingHorizontal: 16, paddingVertical: 10,
-                borderRadius: 20, backgroundColor: accent,
-              }}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons name="check" size={16} color="#fff" />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Save</Text>
-            </TouchableOpacity>
-          )}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <RemindToggle active={remind} accent={accent} onToggle={toggleRemind} />
+            {viewMode === 'view' ? (
+              <TouchableOpacity
+                onPress={() => setViewMode('edit')}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  paddingHorizontal: 16, paddingVertical: 10,
+                  borderRadius: 20, backgroundColor: accent,
+                }}
+                activeOpacity={0.8}
+              >
+                <MaterialIcons name="edit" size={16} color={onAccent} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: onAccent }}>Edit</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                onPress={handleSave}
+                style={{
+                  flexDirection: 'row', alignItems: 'center', gap: 6,
+                  paddingHorizontal: 16, paddingVertical: 10,
+                  borderRadius: 20, backgroundColor: accent,
+                }}
+                activeOpacity={0.8}
+              >
+                <MaterialIcons name="check" size={16} color={onAccent} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: onAccent }}>Save</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         {/* ═══════════════════════════════════════════════════════════════ */}
@@ -542,7 +564,7 @@ export default function TaskEditorScreen() {
                       borderWidth: 1, borderColor: isSelected ? accent : colors.border,
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: isSelected ? '#fff' : colors.foreground }}>{opt.label}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: isSelected ? onAccent : colors.foreground }}>{opt.label}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -556,6 +578,21 @@ export default function TaskEditorScreen() {
               <Text style={{ fontSize: 12, color: accent, fontWeight: '500' }}>
                 Due: {new Date(dueDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
               </Text>
+            )}
+            {dueDate && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' }}>
+                <MaterialIcons name="notifications-active" size={18} color={notify ? accent : colors.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: colors.foreground }}>Remind me on phone</Text>
+                  <Text style={{ fontSize: 11, color: colors.muted }}>Get a notification when this task is due</Text>
+                </View>
+                <Switch
+                  value={notify}
+                  onValueChange={setNotify}
+                  trackColor={{ true: accent, false: colors.border }}
+                  thumbColor={'#FFFFFF'}
+                />
+              </View>
             )}
           </View>
 
@@ -668,15 +705,15 @@ export default function TaskEditorScreen() {
                 flexDirection: 'row', alignItems: 'center', gap: 8,
                 padding: 14, backgroundColor: accent,
               }}>
-                <MaterialIcons name="auto-awesome" size={18} color="#fff" />
-                <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff', flex: 1 }}>AI Assistant</Text>
+                <MaterialIcons name="auto-awesome" size={18} color={onAccent} />
+                <Text style={{ fontSize: 14, fontWeight: '700', color: onAccent, flex: 1 }}>AI Assistant</Text>
                 {!settings.openaiApiKey ? (
                   <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.25)' }}>
-                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#fff' }}>⚠ Add key in Settings</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: onAccent }}>⚠ Add key in Settings</Text>
                   </View>
                 ) : (
                   <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.25)' }}>
-                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#fff' }}>● Active</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: onAccent }}>● Active</Text>
                   </View>
                 )}
                 <TouchableOpacity onPress={() => { setShowAI(false); setAiResult(null); }}>
@@ -735,7 +772,7 @@ export default function TaskEditorScreen() {
                     }}
                     activeOpacity={0.8}
                   >
-                    {aiLoading ? <ActivityIndicator size="small" color="#fff" /> : <MaterialIcons name="send" size={18} color="#fff" />}
+                    {aiLoading ? <ActivityIndicator size="small" color={onAccent} /> : <MaterialIcons name="send" size={18} color={onAccent} />}
                   </TouchableOpacity>
                 </View>
 
@@ -801,8 +838,8 @@ export default function TaskEditorScreen() {
                             paddingVertical: 10, borderRadius: 10, gap: 6, backgroundColor: accent,
                           }}
                         >
-                          <MaterialIcons name="check" size={16} color="#fff" />
-                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#fff' }}>Apply</Text>
+                          <MaterialIcons name="check" size={16} color={onAccent} />
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: onAccent }}>Apply</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => setAiResult(null)}
@@ -853,7 +890,7 @@ export default function TaskEditorScreen() {
                 }}
                 activeOpacity={0.85}
               >
-                <MaterialIcons name="auto-awesome" size={28} color="#fff" />
+                <MaterialIcons name="auto-awesome" size={28} color={onAccent} />
               </TouchableOpacity>
             </Animated.View>
             <Text style={{ fontSize: 10, fontWeight: '700', color: accent, marginTop: 4, letterSpacing: 0.5 }}>AI</Text>

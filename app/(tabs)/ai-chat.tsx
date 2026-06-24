@@ -6,12 +6,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenContainer } from "@/components/screen-container";
 import { useAppContext } from "@/lib/app-context";
 import { useColors } from "@/hooks/use-colors";
-import { useRouter } from "expo-router";
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Note, Task, CategoryType } from "@/types";
 import { sendChatMessage, ChatMessage, ChatAction } from "@/lib/ai-chat-service";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import * as Haptics from "expo-haptics";
+import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
+import { speakText, stopSpeaking } from "@/lib/voice-service";
+import { PRIORITY_COLORS, contrastText } from "@/lib/category-colors";
+import { SwipePages } from "@/components/swipe-pages";
+import { PulseFeed } from "@/components/pulse-feed";
+import { SemanticSearch } from "@/components/semantic-search";
+import { LENSES, type Lens } from "@/lib/lenses";
 
 const SUGGESTIONS = [
   { label: "Today's plan", icon: 'today' as const, msg: "What's my plan for today? Show me today's tasks and recent notes." },
@@ -26,11 +33,16 @@ const SUGGESTIONS = [
 
 export default function AIChatScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ voiceMessage?: string; seed?: string; seedTitle?: string; seedRefs?: string; seedType?: string }>();
   const insets = useSafeAreaInsets();
   const { notes, tasks, subFolders, settings, addNote, addTask } = useAppContext();
   const colors = useColors();
   const accent = settings.accentColor || colors.primary;
+  const onAccent = contrastText(accent);
   const apiKey = settings.openaiApiKey || '';
+
+  // AI-proposed note/task creations wait for the user to Add or Dismiss (no auto-apply).
+  const [actionStatus, setActionStatus] = useState<Record<string, 'added' | 'dismissed'>>({});
 
   // Tab bar height (must match _layout.tsx calculation)
   const tabBarHeight = 64 + (Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 8));
@@ -39,7 +51,64 @@ export default function AIChatScreen() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [voiceModeEnabled, setVoiceModeEnabled] = useState(false);
+  // Tier 2: which notes/tasks the conversation is focused on (from a Pulse nudge).
+  const [context, setContext] = useState<{ title: string; refIds: string[]; refType: string } | null>(null);
+  const [activeLens, setActiveLens] = useState<Lens | null>(null);
   const flatListRef = useRef<FlatList>(null);
+
+  const contextItems = useMemo(() => {
+    if (!context) return [] as { id: string; title: string; kind: 'note' | 'task' }[];
+    return context.refIds
+      .map((id) => {
+        const n = notes.find((x) => x.id === id);
+        if (n) return { id, title: n.title || 'Untitled', kind: 'note' as const };
+        const t = tasks.find((x) => x.id === id);
+        if (t) return { id, title: t.title || 'Untitled', kind: 'task' as const };
+        return null;
+      })
+      .filter(Boolean) as { id: string; title: string; kind: 'note' | 'task' }[];
+  }, [context, notes, tasks]);
+
+  // Voice recorder hook
+  const { voiceState, recordingDuration, startRecording, stopRecording, cancelRecording } =
+    useVoiceRecorder({
+      apiKey,
+      whisperModel: settings.whisperModel,
+      onTranscription: (text: string) => {
+        send(text);
+      },
+      onError: (error: string) => {
+        Alert.alert('Voice Error', error);
+      },
+    });
+
+  // Handle voice message from home screen FAB
+  useEffect(() => {
+    if (params.voiceMessage && apiKey) {
+      setVoiceModeEnabled(true);
+      send(params.voiceMessage);
+      router.setParams({ voiceMessage: '' });
+    }
+  }, [params.voiceMessage]);
+
+  // Handle a Pulse nudge tap → open primed to discuss that context.
+  useEffect(() => {
+    if (!params.seed) return;
+    if (params.seedTitle || params.seedRefs) {
+      setContext({
+        title: params.seedTitle || 'Focus',
+        refIds: (params.seedRefs || '').split(',').filter(Boolean),
+        refType: params.seedType || 'theme',
+      });
+    }
+    if (apiKey) {
+      send(params.seed);
+    } else {
+      setInput(params.seed);
+    }
+    router.setParams({ seed: '', seedTitle: '', seedRefs: '', seedType: '' });
+  }, [params.seed]);
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -95,6 +164,23 @@ export default function AIChatScreen() {
     await addTask(task);
   };
 
+  const applyChatNote = async (msgId: string, action: ChatAction & { type: 'create_note' }) => {
+    await handleCreateNote(action);
+    setActionStatus(s => ({ ...s, [msgId]: 'added' }));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const applyChatTask = async (msgId: string, action: ChatAction & { type: 'create_task' }) => {
+    await handleCreateTask(action);
+    setActionStatus(s => ({ ...s, [msgId]: 'added' }));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const dismissAction = (msgId: string) => {
+    setActionStatus(s => ({ ...s, [msgId]: 'dismissed' }));
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
   const send = async (text?: string) => {
     const msg = (text || input).trim();
     if (!msg) return;
@@ -116,11 +202,10 @@ export default function AIChatScreen() {
     scrollToEnd();
 
     try {
-      const action = await sendChatMessage(msg, messages, notes, tasks, subFolders, apiKey);
+      const action = await sendChatMessage(msg, messages, notes, tasks, subFolders, apiKey, activeLens?.hint);
 
-      // Execute side effects
-      if (action.type === 'create_note') await handleCreateNote(action);
-      if (action.type === 'create_task') await handleCreateTask(action);
+      // Note: create_note / create_task are NOT auto-applied — the user confirms
+      // via the Add / Dismiss buttons on the action card (user freedom of choice).
 
       const aiMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
@@ -130,6 +215,11 @@ export default function AIChatScreen() {
         timestamp: Date.now(),
       };
       setMessages(prev => [...prev, aiMsg]);
+
+      // Speak AI response if voice mode is enabled
+      if (voiceModeEnabled) {
+        speakText(action.text);
+      }
     } catch (err: any) {
       const errMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
@@ -144,37 +234,76 @@ export default function AIChatScreen() {
     }
   };
 
-  const renderActionCard = (action: ChatAction) => {
+  const renderActionButtons = (
+    msgId: string,
+    status: 'added' | 'dismissed' | undefined,
+    onApply: () => void,
+    kind: 'note' | 'task',
+  ) => {
+    if (status === 'added') {
+      return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10 }}>
+          <MaterialIcons name="check-circle" size={14} color={colors.success} />
+          <Text style={{ fontSize: 12, fontWeight: '600', color: colors.success }}>Added to your {kind}s</Text>
+        </View>
+      );
+    }
+    if (status === 'dismissed') {
+      return <Text style={{ fontSize: 12, color: colors.muted, marginTop: 10 }}>Dismissed</Text>;
+    }
+    return (
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        <TouchableOpacity
+          onPress={onApply}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, borderRadius: 10, backgroundColor: accent }}
+          activeOpacity={0.85}
+        >
+          <MaterialIcons name="add" size={16} color={onAccent} />
+          <Text style={{ fontSize: 13, fontWeight: '700', color: onAccent }}>Add {kind}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => dismissAction(msgId)}
+          style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
+          activeOpacity={0.85}
+        >
+          <Text style={{ fontSize: 13, fontWeight: '600', color: colors.muted }}>Dismiss</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  const renderActionCard = (action: ChatAction, msgId: string, status?: 'added' | 'dismissed') => {
     if (action.type === 'create_note') {
       return (
         <View style={{
           marginTop: 8, borderRadius: 12, padding: 12,
-          backgroundColor: '#EC4899' + '15', borderWidth: 1, borderColor: '#EC4899' + '30',
+          backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border,
         }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-            <MaterialIcons name="note-add" size={14} color="#EC4899" />
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#EC4899', textTransform: 'uppercase' }}>Note Created</Text>
+            <MaterialIcons name="note-add" size={14} color={accent} />
+            <Text style={{ fontSize: 11, fontWeight: '700', color: accent, textTransform: 'uppercase' }}>Suggested note</Text>
           </View>
           <Text style={{ fontSize: 14, fontWeight: '600', color: colors.foreground }}>{action.note.title}</Text>
           <Text style={{ fontSize: 12, color: colors.muted, marginTop: 2 }} numberOfLines={2}>{action.note.content}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}>
-            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#EC4899' + '20' }}>
-              <Text style={{ fontSize: 10, fontWeight: '600', color: '#EC4899', textTransform: 'capitalize' }}>{action.note.category}</Text>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.surface }}>
+              <Text style={{ fontSize: 10, fontWeight: '600', color: colors.muted, textTransform: 'capitalize' }}>{action.note.category}</Text>
             </View>
           </View>
+          {renderActionButtons(msgId, status, () => applyChatNote(msgId, action), 'note')}
         </View>
       );
     }
     if (action.type === 'create_task') {
-      const pColor = action.task.priority === 'high' ? '#EF4444' : action.task.priority === 'medium' ? '#F59E0B' : '#10B981';
+      const pColor = PRIORITY_COLORS[action.task.priority];
       return (
         <View style={{
           marginTop: 8, borderRadius: 12, padding: 12,
-          backgroundColor: pColor + '10', borderWidth: 1, borderColor: pColor + '30',
+          backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border,
         }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-            <MaterialIcons name="add-task" size={14} color={pColor} />
-            <Text style={{ fontSize: 11, fontWeight: '700', color: pColor, textTransform: 'uppercase' }}>Task Created</Text>
+            <MaterialIcons name="add-task" size={14} color={accent} />
+            <Text style={{ fontSize: 11, fontWeight: '700', color: accent, textTransform: 'uppercase' }}>Suggested task</Text>
           </View>
           <Text style={{ fontSize: 14, fontWeight: '600', color: colors.foreground }}>{action.task.title}</Text>
           {action.task.description ? <Text style={{ fontSize: 12, color: colors.muted, marginTop: 2 }} numberOfLines={2}>{action.task.description}</Text> : null}
@@ -183,11 +312,12 @@ export default function AIChatScreen() {
               <Text style={{ fontSize: 10, fontWeight: '600', color: pColor, textTransform: 'capitalize' }}>{action.task.priority}</Text>
             </View>
             {action.task.dueDate && (
-              <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: accent + '15' }}>
-                <Text style={{ fontSize: 10, fontWeight: '600', color: accent }}>{action.task.dueDate}</Text>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.surface }}>
+                <Text style={{ fontSize: 10, fontWeight: '600', color: colors.muted }}>{action.task.dueDate}</Text>
               </View>
             )}
           </View>
+          {renderActionButtons(msgId, status, () => applyChatTask(msgId, action), 'task')}
         </View>
       );
     }
@@ -197,7 +327,7 @@ export default function AIChatScreen() {
       return (
         <View style={{ marginTop: 8, gap: 6 }}>
           {shown.map(t => {
-            const pColor = t.priority === 'high' ? '#EF4444' : t.priority === 'medium' ? '#F59E0B' : '#10B981';
+            const pColor = PRIORITY_COLORS[t.priority];
             return (
               <TouchableOpacity
                 key={t.id}
@@ -263,9 +393,9 @@ export default function AIChatScreen() {
               width: 24, height: 24, borderRadius: 12,
               backgroundColor: accent, alignItems: 'center', justifyContent: 'center',
             }}>
-              <MaterialIcons name="auto-awesome" size={14} color="#fff" />
+              <MaterialIcons name="auto-awesome" size={14} color={onAccent} />
             </View>
-            <Text style={{ fontSize: 11, fontWeight: '600', color: accent }}>AI Diary</Text>
+            <Text style={{ fontSize: 11, fontWeight: '600', color: accent }}>Lumi</Text>
           </View>
         )}
         <View style={{
@@ -279,11 +409,11 @@ export default function AIChatScreen() {
         }}>
           <Text style={{
             fontSize: 14, lineHeight: 20,
-            color: isUser ? '#fff' : colors.foreground,
+            color: isUser ? onAccent : colors.foreground,
           }}>
             {item.content}
           </Text>
-          {item.action && renderActionCard(item.action)}
+          {item.action && renderActionCard(item.action, item.id, actionStatus[item.id])}
         </View>
         <Text style={{
           fontSize: 10, color: colors.muted, marginTop: 3,
@@ -297,7 +427,8 @@ export default function AIChatScreen() {
   };
 
   return (
-    <ScreenContainer style={{ flex: 1, backgroundColor: colors.background }}>
+    <ScreenContainer style={{ flex: 1 }}>
+      <SwipePages>
       <KeyboardAvoidingView
         behavior="padding"
         style={{ flex: 1 }}
@@ -314,7 +445,7 @@ export default function AIChatScreen() {
                 width: 36, height: 36, borderRadius: 18,
                 backgroundColor: accent, alignItems: 'center', justifyContent: 'center',
               }}>
-                <MaterialIcons name="auto-awesome" size={18} color="#fff" />
+                <MaterialIcons name="auto-awesome" size={18} color={onAccent} />
               </View>
               <View>
                 <Text style={{ fontSize: 18, fontWeight: '700', color: colors.foreground }}>AI Assistant</Text>
@@ -325,25 +456,102 @@ export default function AIChatScreen() {
                 )}
               </View>
             </View>
-            {/* Refresh / New Chat button */}
-            <TouchableOpacity
-              onPress={() => {
-                setMessages([]);
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}
-              disabled={messages.length === 0}
-              style={{
-                width: 36, height: 36, borderRadius: 18,
-                backgroundColor: messages.length > 0 ? colors.surface : colors.surface + '60',
-                alignItems: 'center', justifyContent: 'center',
-                borderWidth: 1, borderColor: colors.border,
-              }}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="refresh" size={18} color={messages.length > 0 ? accent : colors.muted} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {/* Voice mode toggle */}
+              <TouchableOpacity
+                onPress={() => {
+                  const newState = !voiceModeEnabled;
+                  setVoiceModeEnabled(newState);
+                  if (!newState) stopSpeaking();
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }}
+                style={{
+                  width: 36, height: 36, borderRadius: 18,
+                  backgroundColor: voiceModeEnabled ? accent + '25' : colors.surface,
+                  alignItems: 'center', justifyContent: 'center',
+                  borderWidth: 1, borderColor: voiceModeEnabled ? accent : colors.border,
+                }}
+                activeOpacity={0.7}
+              >
+                <MaterialIcons
+                  name={voiceModeEnabled ? "volume-up" : "volume-off"}
+                  size={18}
+                  color={voiceModeEnabled ? accent : colors.muted}
+                />
+              </TouchableOpacity>
+              {/* Refresh / New Chat button */}
+              <TouchableOpacity
+                onPress={() => {
+                  setMessages([]);
+                  stopSpeaking();
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }}
+                disabled={messages.length === 0}
+                style={{
+                  width: 36, height: 36, borderRadius: 18,
+                  backgroundColor: messages.length > 0 ? colors.surface : colors.surface + '60',
+                  alignItems: 'center', justifyContent: 'center',
+                  borderWidth: 1, borderColor: colors.border,
+                }}
+                activeOpacity={0.7}
+              >
+                <MaterialIcons name="refresh" size={18} color={messages.length > 0 ? accent : colors.muted} />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
+
+        {/* Context bar — what the conversation is focused on (from a Pulse nudge) */}
+        {context && (
+          <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <MaterialIcons name="my-location" size={14} color={accent} />
+              <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: colors.foreground }} numberOfLines={1}>
+                In focus: {context.title}
+              </Text>
+              <TouchableOpacity onPress={() => setContext(null)} hitSlop={8} accessibilityLabel="Clear focus">
+                <MaterialIcons name="close" size={16} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            {contextItems.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {contextItems.map((it) => (
+                  <TouchableOpacity
+                    key={it.id}
+                    onPress={() => router.push({ pathname: it.kind === 'note' ? '/(tabs)/note-editor' : '/(tabs)/task-editor', params: { id: it.id } })}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
+                  >
+                    <MaterialIcons name={it.kind === 'note' ? 'description' : 'check-circle-outline'} size={12} color={accent} />
+                    <Text style={{ fontSize: 11, color: colors.foreground, maxWidth: 150 }} numberOfLines={1}>{it.title}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {([
+                { label: 'Plan', icon: 'event-note', prompt: 'Help me turn this into a concrete plan with next steps.' },
+                { label: 'Break into tasks', icon: 'account-tree', prompt: 'Break this down into a few actionable tasks I can add.' },
+                { label: 'Summarize', icon: 'summarize', prompt: 'Summarize what these are about in a few bullets.' },
+                { label: 'Conclude', icon: 'lightbulb', prompt: 'What did I conclude or decide across these? What is still open?' },
+              ] as const).map((q) => {
+                const titles = contextItems.map((i) => `"${i.title}"`).join(', ');
+                const prompt = titles ? `${q.prompt} Focus on: ${titles}.` : q.prompt;
+                return (
+                  <TouchableOpacity
+                    key={q.label}
+                    onPress={() => send(prompt)}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: accent + '1A', borderWidth: 1, borderColor: accent + '40' }}
+                  >
+                    <MaterialIcons name={q.icon as any} size={12} color={accent} />
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: accent }}>{q.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
 
         {/* Messages */}
         {messages.length === 0 ? (
@@ -358,7 +566,7 @@ export default function AIChatScreen() {
               <>
                 <MaterialIcons name="auto-awesome" size={48} color={accent + '40'} />
                 <Text style={{ fontSize: 17, fontWeight: '700', color: colors.foreground, marginTop: 12, textAlign: 'center' }}>
-                  Hi! I'm your AI Diary assistant
+                  Hi! I'm Lumi, your AI assistant
                 </Text>
                 <Text style={{ fontSize: 13, color: colors.muted, marginTop: 6, textAlign: 'center', lineHeight: 20 }}>
                   Create notes & tasks, get your daily plan, summarize your diary, and more.
@@ -376,18 +584,52 @@ export default function AIChatScreen() {
                   }}
                   activeOpacity={0.8}
                 >
-                  <MaterialIcons name="wb-sunny" size={18} color="#fff" />
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>Get Today's Briefing</Text>
+                  <MaterialIcons name="wb-sunny" size={18} color={onAccent} />
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: onAccent }}>Get Today's Briefing</Text>
                 </TouchableOpacity>
               </>
             )}
 
-            {/* Suggestion chips */}
+            {/* Semantic search — search the second brain by meaning */}
+            <View style={{ width: '100%', maxWidth: 520, marginTop: keyboardVisible ? 8 : 20 }}>
+              <SemanticSearch />
+            </View>
+
+            {/* Pulse — proactive insights to jump into */}
+            {!keyboardVisible && (
+              <View style={{ width: '100%', maxWidth: 520, marginTop: 20 }}>
+                <PulseFeed hideWhenEmpty limit={3} />
+              </View>
+            )}
+
+            {/* Domain lenses — focus a part of your life */}
+            {!keyboardVisible && (
+              <View style={{ width: '100%', maxWidth: 520, marginTop: 18, gap: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.muted, textAlign: 'center' }}>Focus a lens</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+                  {LENSES.map((l) => {
+                    const on = activeLens?.id === l.id;
+                    return (
+                      <TouchableOpacity
+                        key={l.id}
+                        onPress={() => setActiveLens(on ? null : l)}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, backgroundColor: on ? l.color : colors.surface, borderWidth: 1, borderColor: on ? l.color : colors.border }}
+                      >
+                        <MaterialIcons name={l.icon as any} size={14} color={on ? contrastText(l.color) : l.color} />
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: on ? contrastText(l.color) : colors.foreground }}>{l.name}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {/* Suggestion chips — swap to the active lens's prompts */}
             <View style={{
               flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center',
               gap: 8, marginTop: keyboardVisible ? 8 : 16,
             }}>
-              {SUGGESTIONS.filter(s => s.label !== 'Morning brief').map(s => (
+              {(activeLens ? activeLens.prompts : SUGGESTIONS.filter(s => s.label !== 'Morning brief')).map((s: any) => (
                 <TouchableOpacity
                   key={s.msg}
                   onPress={() => {
@@ -400,11 +642,11 @@ export default function AIChatScreen() {
                   style={{
                     flexDirection: 'row', alignItems: 'center', gap: 5,
                     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18,
-                    backgroundColor: colors.surface,
-                    borderWidth: 1, borderColor: colors.border,
+                    backgroundColor: activeLens ? activeLens.color + '1A' : colors.surface,
+                    borderWidth: 1, borderColor: activeLens ? activeLens.color + '40' : colors.border,
                   }}
                 >
-                  <MaterialIcons name={s.icon} size={14} color={accent} />
+                  <MaterialIcons name={s.icon as any} size={14} color={activeLens ? activeLens.color : accent} />
                   <Text style={{ fontSize: 12, fontWeight: '500', color: colors.foreground }}>{s.label}</Text>
                 </TouchableOpacity>
               ))}
@@ -462,11 +704,38 @@ export default function AIChatScreen() {
           </ScrollView>
         )}
 
+        {/* Voice recording/transcribing banner */}
+        {voiceState === 'recording' && (
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+            gap: 8, paddingVertical: 6, backgroundColor: '#EF4444' + '12',
+          }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#EF4444' }} />
+            <Text style={{ fontSize: 12, fontWeight: '600', color: '#EF4444' }}>
+              Recording... {Math.floor(recordingDuration / 60)}:{String(recordingDuration % 60).padStart(2, '0')}
+            </Text>
+            <TouchableOpacity onPress={cancelRecording}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: colors.muted }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {voiceState === 'transcribing' && (
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+            gap: 8, paddingVertical: 6, backgroundColor: accent + '10',
+          }}>
+            <ActivityIndicator size="small" color={accent} />
+            <Text style={{ fontSize: 12, fontWeight: '500', color: accent }}>
+              Transcribing your voice...
+            </Text>
+          </View>
+        )}
+
         {/* Input bar — snug against keyboard, scrollable for long text */}
         <View style={{
           flexDirection: 'row', alignItems: 'flex-end', gap: 8,
           paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6,
-          borderTopWidth: 1, borderTopColor: colors.border,
+          borderTopWidth: voiceState !== 'idle' ? 0 : 1, borderTopColor: colors.border,
           backgroundColor: colors.background,
         }}>
           <View style={{
@@ -479,11 +748,12 @@ export default function AIChatScreen() {
             <TextInput
               value={input}
               onChangeText={setInput}
-              placeholder="Ask AI or give a command..."
+              placeholder={voiceState === 'recording' ? 'Listening...' : 'Ask AI or give a command...'}
               placeholderTextColor={colors.muted}
               multiline
               scrollEnabled
               textAlignVertical="center"
+              editable={voiceState === 'idle'}
               style={{
                 flex: 1, fontSize: 14, color: colors.foreground,
                 maxHeight: 120, paddingVertical: Platform.OS === 'ios' ? 4 : 2,
@@ -492,22 +762,57 @@ export default function AIChatScreen() {
               blurOnSubmit={false}
             />
           </View>
+          {/* Mic button */}
           <TouchableOpacity
-            onPress={() => send()}
-            disabled={loading || !input.trim()}
+            onPress={() => {
+              if (voiceState === 'idle') {
+                startRecording();
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              } else if (voiceState === 'recording') {
+                stopRecording();
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }
+            }}
+            disabled={voiceState === 'transcribing' || loading}
             style={{
               width: 40, height: 40, borderRadius: 20,
-              backgroundColor: input.trim() && !loading ? accent : accent + '40',
+              backgroundColor:
+                voiceState === 'recording' ? '#EF4444' :
+                voiceState === 'transcribing' ? accent + '40' :
+                colors.surface,
+              alignItems: 'center', justifyContent: 'center',
+              borderWidth: voiceState === 'idle' ? 1 : 0,
+              borderColor: colors.border,
+            }}
+          >
+            {voiceState === 'transcribing' ? (
+              <ActivityIndicator size="small" color={accent} />
+            ) : (
+              <MaterialIcons
+                name={voiceState === 'recording' ? 'stop' : 'mic'}
+                size={20}
+                color={voiceState === 'recording' ? '#fff' : accent}
+              />
+            )}
+          </TouchableOpacity>
+          {/* Send button */}
+          <TouchableOpacity
+            onPress={() => send()}
+            disabled={loading || !input.trim() || voiceState !== 'idle'}
+            style={{
+              width: 40, height: 40, borderRadius: 20,
+              backgroundColor: input.trim() && !loading && voiceState === 'idle' ? accent : accent + '40',
               alignItems: 'center', justifyContent: 'center',
             }}
           >
             {loading
-              ? <ActivityIndicator size="small" color="#fff" />
-              : <MaterialIcons name="send" size={18} color="#fff" />
+              ? <ActivityIndicator size="small" color={onAccent} />
+              : <MaterialIcons name="send" size={18} color={onAccent} />
             }
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+      </SwipePages>
     </ScreenContainer>
   );
 }

@@ -2,6 +2,7 @@ import { View, type ViewProps } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { cn } from "@/lib/utils";
+import { MetallicBackground } from "@/components/metallic-background";
 
 export interface ScreenContainerProps extends ViewProps {
   /**
@@ -56,6 +57,7 @@ export function ScreenContainer({
       )}
       {...props}
     >
+      <MetallicBackground />
       <SafeAreaView
         edges={edges}
         className={cn("flex-1", safeAreaClassName)}

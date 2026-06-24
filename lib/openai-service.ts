@@ -1,6 +1,18 @@
-import { CategoryType } from '@/types';
+import { CategoryType, AIModel } from '@/types';
 
 const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
+const DEFAULT_MODEL: AIModel = 'gpt-5-nano-2025-08-07';
+
+// Module-level model that can be set from Settings
+let _currentModel: AIModel = DEFAULT_MODEL;
+
+export function setAIModel(model: AIModel): void {
+  _currentModel = model;
+}
+
+export function getAIModel(): AIModel {
+  return _currentModel;
+}
 
 interface OpenAIMessage {
   role: 'system' | 'user' | 'assistant';
@@ -13,7 +25,6 @@ function getApiKey(runtimeKey?: string): string {
   return key;
 }
 
-// gpt-5-nano only supports default temperature (1) — omit the parameter entirely
 async function callOpenAI(messages: OpenAIMessage[], _temperature?: number, apiKey?: string): Promise<string> {
   const key = getApiKey(apiKey);
 
@@ -25,7 +36,7 @@ async function callOpenAI(messages: OpenAIMessage[], _temperature?: number, apiK
         'Authorization': `Bearer ${key}`,
       },
       body: JSON.stringify({
-        model: 'gpt-5-nano-2025-08-07',
+        model: _currentModel,
         messages,
         max_completion_tokens: 4096,
         response_format: { type: 'json_object' },

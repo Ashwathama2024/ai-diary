@@ -1,11 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Note, Task, Category, SubFolder, AppSettings } from '@/types';
+import { Note, Task, Category, SubFolder, AppSettings, Nudge } from '@/types';
 
 const NOTES_KEY = 'notes_app_notes';
 const TASKS_KEY = 'notes_app_tasks';
 const CATEGORIES_KEY = 'notes_app_categories';
 const SUBFOLDERS_KEY = 'notes_app_subfolders';
 const SETTINGS_KEY = 'notes_app_settings';
+const PULSE_AI_KEY = 'lumi_pulse_ai';
+const PULSE_DISMISSED_KEY = 'lumi_pulse_dismissed';
 
 // Default categories
 const DEFAULT_CATEGORIES: Category[] = [
@@ -16,7 +18,7 @@ const DEFAULT_CATEGORIES: Category[] = [
 ];
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'auto',
+  theme: 'dark',
   defaultFontSize: 16,
   defaultFontFamily: 'default',
 };
@@ -186,5 +188,49 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
     await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch (error) {
     console.error('Error saving settings:', error);
+  }
+}
+
+// ─── Pulse (cached AI nudges + dismissed ids) ────────────────────────────────
+export interface PulseAiCache {
+  nudges: Nudge[];
+  lastRun: number;
+}
+
+export async function getPulseAiCache(): Promise<PulseAiCache | null> {
+  try {
+    const data = await AsyncStorage.getItem(PULSE_AI_KEY);
+    return data ? JSON.parse(data) : null;
+  } catch (error) {
+    console.error('Error reading pulse cache:', error);
+    return null;
+  }
+}
+
+export async function savePulseAiCache(cache: PulseAiCache): Promise<void> {
+  try {
+    await AsyncStorage.setItem(PULSE_AI_KEY, JSON.stringify(cache));
+  } catch (error) {
+    console.error('Error saving pulse cache:', error);
+  }
+}
+
+export async function getDismissedNudges(): Promise<string[]> {
+  try {
+    const data = await AsyncStorage.getItem(PULSE_DISMISSED_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (error) {
+    console.error('Error reading dismissed nudges:', error);
+    return [];
+  }
+}
+
+export async function saveDismissedNudges(ids: string[]): Promise<void> {
+  try {
+    // keep the list bounded so it can't grow forever
+    const bounded = ids.slice(-200);
+    await AsyncStorage.setItem(PULSE_DISMISSED_KEY, JSON.stringify(bounded));
+  } catch (error) {
+    console.error('Error saving dismissed nudges:', error);
   }
 }
