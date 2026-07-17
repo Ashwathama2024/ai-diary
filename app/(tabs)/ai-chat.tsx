@@ -558,7 +558,7 @@ export default function AIChatScreen() {
           <ScrollView
             contentContainerStyle={{
               flexGrow: 1, justifyContent: keyboardVisible ? 'flex-start' : 'center',
-              alignItems: 'center', paddingHorizontal: 24, paddingVertical: 20,
+              alignItems: 'center', paddingHorizontal: 24, paddingTop: 20, paddingBottom: 28,
             }}
             keyboardShouldPersistTaps="handled"
           >
@@ -658,7 +658,7 @@ export default function AIChatScreen() {
             data={messages}
             renderItem={renderMessage}
             keyExtractor={item => item.id}
-            contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}
+            contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16 }}
             onContentSizeChange={scrollToEnd}
             keyboardShouldPersistTaps="handled"
           />
@@ -668,7 +668,7 @@ export default function AIChatScreen() {
         {loading && (
           <View style={{
             flexDirection: 'row', alignItems: 'center', gap: 6,
-            paddingHorizontal: 16, paddingVertical: 4,
+            paddingHorizontal: 16, paddingVertical: 6,
           }}>
             <ActivityIndicator size="small" color={accent} />
             <Text style={{ fontSize: 11, color: colors.muted }}>AI is thinking...</Text>
@@ -680,7 +680,7 @@ export default function AIChatScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={{ maxHeight: 36 }}
+            style={{ maxHeight: 36, marginBottom: 6 }}
             contentContainerStyle={{ paddingHorizontal: 12, gap: 6, flexDirection: 'row', alignItems: 'center' }}
           >
             {SUGGESTIONS.slice(0, 5).map(s => (
@@ -734,7 +734,7 @@ export default function AIChatScreen() {
         {/* Input bar — snug against keyboard, scrollable for long text */}
         <View style={{
           flexDirection: 'row', alignItems: 'flex-end', gap: 8,
-          paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6,
+          paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10,
           borderTopWidth: voiceState !== 'idle' ? 0 : 1, borderTopColor: colors.border,
           backgroundColor: colors.background,
         }}>

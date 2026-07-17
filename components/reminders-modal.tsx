@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { BlurView } from "expo-blur";
@@ -16,6 +16,15 @@ type RemindersModalProps = {
   visible: boolean;
   onClose: () => void;
 };
+
+const isAndroid = Platform.OS === "android";
+/**
+ * Only iOS gets a real occluding native blur. Android no-ops unless dimezisBlurView is
+ * opted into, and web's backdrop-filter is far weaker than the native effect — so both
+ * lean on a heavier scrim to stop the page behind reading through.
+ */
+const hasNativeBlur = Platform.OS === "ios";
+const SCRIM = hasNativeBlur ? "rgba(0,0,0,0.55)" : "rgba(0,0,0,0.82)";
 
 /** Glassmorphed board of pinned notes & tasks, optionally AI-summarized. */
 export function RemindersModal({ visible, onClose }: RemindersModalProps) {
@@ -56,9 +65,14 @@ export function RemindersModal({ visible, onClose }: RemindersModalProps) {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <BlurView intensity={40} tint="dark" style={{ flex: 1 }}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingHorizontal: 16 }}>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
+      <BlurView
+        intensity={hasNativeBlur ? 40 : 60}
+        tint="dark"
+        experimentalBlurMethod={isAndroid ? "dimezisBlurView" : undefined}
+        style={{ flex: 1 }}
+      >
+        <View style={{ flex: 1, backgroundColor: SCRIM, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingHorizontal: 16 }}>
           {/* Header */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
             <MaterialIcons name="alarm-on" size={24} color={accent} />

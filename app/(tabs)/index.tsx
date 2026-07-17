@@ -95,7 +95,8 @@ export default function HomeScreen() {
   return (
     <ScreenContainer className="flex-1">
       <SwipePages>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}>
+      {/* paddingBottom clears the floating mic FAB (56px tall at bottom: insets.bottom + 80). */}
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 96 }}>
         <View className="flex-1 px-5 py-6 gap-5">
 
           {/* Header — brand + live date */}
