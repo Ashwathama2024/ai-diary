@@ -7,7 +7,7 @@ import { useState, useMemo } from "react";
 import { Note, SubFolder } from "@/types";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { CATEGORY_COLORS, CATEGORY_ICONS, categoryColor, categoryIcon, contrastText } from "@/lib/category-colors";
-import { GradientButton } from "@/components/gradient-button";
+import { AccentActionButton } from "@/components/accent-action-button";
 import { SwipePages } from "@/components/swipe-pages";
 import { AnimatedListItem } from "@/components/animated-list-item";
 import { RemindToggle } from "@/components/remind-toggle";
@@ -250,11 +250,9 @@ export default function NotesScreen() {
               <Text className="text-2xl font-bold text-foreground">Notes</Text>
               <Text className="text-xs text-muted mt-0.5">{notes.length} note{notes.length !== 1 ? 's' : ''}</Text>
             </View>
-            <GradientButton
-              colorway="note"
+            <AccentActionButton
               icon="add"
-              radius={22}
-              style={{ width: 48, height: 48 }}
+              style={{ borderRadius: 24 }}
               onPress={() => router.push("/(tabs)/note-editor")}
               accessibilityLabel="New note"
             />

@@ -680,8 +680,11 @@ export default function AIChatScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={{ maxHeight: 36, marginBottom: 6 }}
-            contentContainerStyle={{ paddingHorizontal: 12, gap: 6, flexDirection: 'row', alignItems: 'center' }}
+            // No maxHeight: the chips grow with the user's font scale, and a fixed cap
+            // clipped them. flexGrow/flexShrink 0 keeps the row hugging its content
+            // instead of stretching into the message list.
+            style={{ flexGrow: 0, flexShrink: 0, marginBottom: 8 }}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 2, gap: 6, flexDirection: 'row', alignItems: 'center' }}
           >
             {SUGGESTIONS.slice(0, 5).map(s => (
               <TouchableOpacity

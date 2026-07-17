@@ -7,7 +7,7 @@ import { useState, useMemo } from "react";
 import { Task, SubFolder } from "@/types";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { CATEGORY_COLORS, CATEGORY_ICONS, PRIORITY_COLORS, PRIORITY_ICONS, categoryColor, categoryIcon, contrastText } from "@/lib/category-colors";
-import { GradientButton } from "@/components/gradient-button";
+import { AccentActionButton } from "@/components/accent-action-button";
 import { SwipePages } from "@/components/swipe-pages";
 import { AnimatedListItem } from "@/components/animated-list-item";
 import { useInfiniteWindow } from "@/hooks/use-infinite-window";
@@ -340,11 +340,9 @@ export default function TasksScreen() {
                 {completedCount}/{totalTasks} completed
               </Text>
             </View>
-            <GradientButton
-              colorway="task"
+            <AccentActionButton
               icon="add"
-              radius={22}
-              style={{ width: 48, height: 48 }}
+              style={{ borderRadius: 24 }}
               onPress={() => router.push("/(tabs)/task-editor")}
               accessibilityLabel="New task"
             />

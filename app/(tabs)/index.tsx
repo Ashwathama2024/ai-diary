@@ -16,7 +16,7 @@ import { MagneticPressable } from "@/components/magnetic-pressable";
 import { AnimatedListItem } from "@/components/animated-list-item";
 import { SwipePages } from "@/components/swipe-pages";
 import { GlassCard } from "@/components/glass-card";
-import { GradientButton } from "@/components/gradient-button";
+import { AccentActionButton } from "@/components/accent-action-button";
 import { PulseFeed } from "@/components/pulse-feed";
 import { RemindersModal } from "@/components/reminders-modal";
 import { stripMarkdown } from "@/components/rich-text";
@@ -95,8 +95,9 @@ export default function HomeScreen() {
   return (
     <ScreenContainer className="flex-1">
       <SwipePages>
-      {/* paddingBottom clears the floating mic FAB (56px tall at bottom: insets.bottom + 80). */}
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 96 }}>
+      {/* Clears the floating mic FAB: it sits at bottom insets.bottom + 80 and is 56px
+          tall, so its top edge is insets.bottom + 136 — content must stop above that. */}
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 152 }}>
         <View className="flex-1 px-5 py-6 gap-5">
 
           {/* Header — brand + live date */}
@@ -321,26 +322,24 @@ export default function HomeScreen() {
             )}
           </View>
 
-          {/* Quick Add Buttons — distinct colorful gradients */}
+          {/* Quick Add — both derived from the theme accent, told apart by icon + label */}
           <View className="flex-row gap-3 pt-2">
-            <GradientButton
-              colorway="note"
-              icon="edit-note"
-              label="New Note"
-              size="lg"
-              radius={18}
-              style={{ flex: 1 }}
-              onPress={() => router.push("/(tabs)/note-editor")}
-            />
-            <GradientButton
-              colorway="task"
-              icon="add-task"
-              label="New Task"
-              size="lg"
-              radius={18}
-              style={{ flex: 1 }}
-              onPress={() => router.push("/(tabs)/task-editor")}
-            />
+            <View style={{ flex: 1 }}>
+              <AccentActionButton
+                variant="primary"
+                icon="edit-note"
+                label="New Note"
+                onPress={() => router.push("/(tabs)/note-editor")}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AccentActionButton
+                variant="secondary"
+                icon="add-task"
+                label="New Task"
+                onPress={() => router.push("/(tabs)/task-editor")}
+              />
+            </View>
           </View>
 
         </View>
